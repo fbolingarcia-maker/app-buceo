@@ -23,6 +23,7 @@ const peso = (n) => '₱' + Number(n || 0).toLocaleString('en-US')
 // Textos. Las funciones reciben trozos ya escapados (HTML seguro); los asuntos reciben texto plano.
 const S = {
   es: {
+    docsSubj: (c) => `Prepara tu salida con ${c}`, docsBody: (c, w) => `Tu salida con ${c} es el ${w}. Para que el centro te tenga todo listo te falta:`, docsMed: 'Cuestionario médico (se rellena y firma en la app, en 2 minutos)', docsIns: 'Datos de tu seguro de buceo', docsSizes: 'Tus tallas de equipo (alquilas equipo)', docsPay: (a) => `Pago pendiente de ${a}`, docsBtn: 'Completar ahora', docsFoot: 'Un único recordatorio, 3 días antes. Si ya lo has hecho, ignora este email.',
     confirmSubj: 'Confirma tu cuenta de DivingSlot', confirmBody: 'Hola. Pulsa el botón para confirmar tu cuenta.', confirmBtn: 'Confirmar cuenta', confirmFoot: 'Si no has creado una cuenta en DivingSlot, ignora este email.',
     recoverySubj: 'Nueva contraseña de DivingSlot', recoveryBody: 'Pulsa el botón para crear una contraseña nueva.', recoveryBtn: 'Crear contraseña', ignoreFoot: 'Si no lo has pedido tú, ignora este email.',
     reauthSubj: 'Tu código de DivingSlot', reauthBody: 'Escribe este código en la app para confirmar el cambio de contraseña.', reauthFoot: 'Caduca en 10 minutos. Si no lo has pedido tú, cambia tu contraseña.',
@@ -42,6 +43,7 @@ const S = {
     lmSubj: (d, f) => `Última hora en ${d}: ${f === 1 ? '1 plaza' : f + ' plazas'}`, lmBody: (c, f, w, pr) => `${c} tiene ${f === 1 ? '1 plaza libre' : f + ' plazas libres'} en el barco del ${w}, ${pr}.`, lmDisc: (u, p) => `a ${u} en vez de ${p}`, lmPrice: (p) => `por ${p}`, lmFoot: 'Recibes este aviso porque lo activaste en tu perfil (Avisos de última hora). Puedes quitarlo allí.',
   },
   en: {
+    docsSubj: (c) => `Get ready for your trip with ${c}`, docsBody: (c, w) => `Your trip with ${c} is on ${w}. So the centre has everything ready, you still need:`, docsMed: 'Medical questionnaire (fill in and sign it in the app, 2 minutes)', docsIns: 'Your dive insurance details', docsSizes: 'Your gear sizes (you are renting gear)', docsPay: (a) => `Pending payment of ${a}`, docsBtn: 'Complete now', docsFoot: 'A single reminder, 3 days before. If you have already done it, ignore this email.',
     confirmSubj: 'Confirm your DivingSlot account', confirmBody: 'Hi. Tap the button to confirm your account.', confirmBtn: 'Confirm account', confirmFoot: "If you didn't sign up for DivingSlot, you can ignore this email.",
     recoverySubj: 'Reset your DivingSlot password', recoveryBody: 'Tap the button to create a new password.', recoveryBtn: 'Reset password', ignoreFoot: "If you didn't ask for this, you can ignore this email.",
     reauthSubj: 'Your DivingSlot code', reauthBody: 'Enter this code in the app to confirm your password change.', reauthFoot: "It expires in 10 minutes. If you didn't ask for it, change your password.",
@@ -61,6 +63,7 @@ const S = {
     lmSubj: (d, f) => `Last-minute ${f === 1 ? 'spot' : 'spots'} in ${d}`, lmBody: (c, f, w, pr) => `${c} has ${f === 1 ? '1 spot' : f + ' spots'} left on the boat on ${w}, ${pr}.`, lmDisc: (u, p) => `at ${u} instead of ${p}`, lmPrice: (p) => `for ${p}`, lmFoot: 'You get this alert because you turned on last-minute alerts in your profile. You can turn it off there.',
   },
   de: {
+    docsSubj: (c) => `Bereite deine Ausfahrt mit ${c} vor`, docsBody: (c, w) => `Deine Ausfahrt mit ${c} ist am ${w}. Damit die Basis alles vorbereiten kann, fehlt noch:`, docsMed: 'Medizinischer Fragebogen (in der App ausfüllen und unterschreiben, 2 Minuten)', docsIns: 'Angaben zu deiner Tauchversicherung', docsSizes: 'Deine Ausrüstungsgrößen (du leihst Ausrüstung)', docsPay: (a) => `Offene Zahlung von ${a}`, docsBtn: 'Jetzt ergänzen', docsFoot: 'Eine einzige Erinnerung, 3 Tage vorher. Wenn du es schon erledigt hast, ignoriere diese E-Mail.',
     confirmSubj: 'Bestätige dein DivingSlot-Konto', confirmBody: 'Hallo. Tippe auf die Schaltfläche, um dein Konto zu bestätigen.', confirmBtn: 'Konto bestätigen', confirmFoot: 'Wenn du kein DivingSlot-Konto erstellt hast, ignoriere diese E-Mail.',
     recoverySubj: 'Neues Passwort für DivingSlot', recoveryBody: 'Tippe auf die Schaltfläche, um ein neues Passwort zu erstellen.', recoveryBtn: 'Passwort erstellen', ignoreFoot: 'Wenn du das nicht angefordert hast, ignoriere diese E-Mail.',
     reauthSubj: 'Dein DivingSlot-Code', reauthBody: 'Gib diesen Code in der App ein, um die Passwortänderung zu bestätigen.', reauthFoot: 'Er läuft in 10 Minuten ab. Wenn du ihn nicht angefordert hast, ändere dein Passwort.',
@@ -80,6 +83,7 @@ const S = {
     lmSubj: (d, f) => `Last Minute in ${d}: ${f === 1 ? '1 Platz' : f + ' Plätze'}`, lmBody: (c, f, w, pr) => `${c} hat ${f === 1 ? '1 freien Platz' : f + ' freie Plätze'} auf dem Boot am ${w}, ${pr}.`, lmDisc: (u, p) => `für ${u} statt ${p}`, lmPrice: (p) => `für ${p}`, lmFoot: 'Du bekommst diese Nachricht, weil du Last-Minute-Hinweise in deinem Profil aktiviert hast. Dort kannst du sie abschalten.',
   },
   ko: {
+    docsSubj: (c) => `${c} 트립 준비하기`, docsBody: (c, w) => `${c} 트립은 ${w}입니다. 센터가 모든 준비를 할 수 있도록 다음이 필요합니다:`, docsMed: '의료 질문서 (앱에서 작성하고 서명, 2분)', docsIns: '다이빙 보험 정보', docsSizes: '장비 사이즈 (장비 대여)', docsPay: (a) => `미결제 금액 ${a}`, docsBtn: '지금 완료하기', docsFoot: '출발 3일 전 한 번만 보내는 알림입니다. 이미 완료했다면 무시하세요.',
     confirmSubj: 'DivingSlot 계정을 확인하세요', confirmBody: '안녕하세요. 버튼을 눌러 계정을 확인하세요.', confirmBtn: '계정 확인', confirmFoot: 'DivingSlot 계정을 만들지 않았다면 이 이메일은 무시하세요.',
     recoverySubj: 'DivingSlot 새 비밀번호', recoveryBody: '버튼을 눌러 새 비밀번호를 만드세요.', recoveryBtn: '비밀번호 만들기', ignoreFoot: '직접 요청하지 않았다면 이 이메일은 무시하세요.',
     reauthSubj: 'DivingSlot 인증 코드', reauthBody: '앱에 이 코드를 입력해 비밀번호 변경을 확인하세요.', reauthFoot: '10분 후 만료됩니다. 직접 요청하지 않았다면 비밀번호를 변경하세요.',
@@ -99,6 +103,7 @@ const S = {
     lmSubj: (d, f) => `${d} 라스트 미닛: ${f}자리`, lmBody: (c, f, w, pr) => `${c}의 ${w} 보트에 ${f}자리가 남았습니다. ${pr}.`, lmDisc: (u, p) => `${p} 대신 ${u}`, lmPrice: (p) => `가격 ${p}`, lmFoot: '프로필에서 라스트 미닛 알림을 켰기 때문에 이 알림을 받습니다. 그곳에서 끌 수 있습니다.',
   },
   ja: {
+    docsSubj: (c) => `${c} のツアーの準備`, docsBody: (c, w) => `${c} のツアーは ${w} です。センターが準備できるよう、次の項目が必要です：`, docsMed: '病歴診断書（アプリで記入・署名、2分）', docsIns: 'ダイビング保険の情報', docsSizes: '器材のサイズ（器材レンタルあり）', docsPay: (a) => `未払い ${a}`, docsBtn: '今すぐ入力', docsFoot: '出発3日前に一度だけ送る通知です。すでに済んでいる場合は無視してください。',
     confirmSubj: 'DivingSlot アカウントの確認', confirmBody: 'こんにちは。ボタンを押してアカウントを確認してください。', confirmBtn: 'アカウントを確認', confirmFoot: 'DivingSlot のアカウントを作成していない場合は、このメールを無視してください。',
     recoverySubj: 'DivingSlot の新しいパスワード', recoveryBody: 'ボタンを押して新しいパスワードを作成してください。', recoveryBtn: 'パスワードを作成', ignoreFoot: 'ご自身で依頼していない場合は、このメールを無視してください。',
     reauthSubj: 'DivingSlot の確認コード', reauthBody: 'パスワードの変更を確定するには、アプリにこのコードを入力してください。', reauthFoot: '有効期限は10分です。ご自身で依頼していない場合は、パスワードを変更してください。',
@@ -118,6 +123,7 @@ const S = {
     lmSubj: (d, f) => `${d} の直前割：残り${f}席`, lmBody: (c, f, w, pr) => `${c} の ${w} のボートに残り${f}席があります。${pr}。`, lmDisc: (u, p) => `${p} のところ ${u}`, lmPrice: (p) => `料金 ${p}`, lmFoot: 'プロフィールで直前割の通知をオンにしたため届いています。そこでオフにできます。',
   },
   zh: {
+    docsSubj: (c) => `为你和 ${c} 的行程做好准备`, docsBody: (c, w) => `你和 ${c} 的行程在 ${w}。为了让潜水中心做好准备，你还需要：`, docsMed: '潜水健康问卷（在应用中填写并签名，约 2 分钟）', docsIns: '你的潜水保险信息', docsSizes: '你的装备尺码（你租用装备）', docsPay: (a) => `待付款 ${a}`, docsBtn: '立即完成', docsFoot: '仅在出发前 3 天提醒一次。如已完成，请忽略此邮件。',
     confirmSubj: '确认你的 DivingSlot 账户', confirmBody: '你好。点击按钮确认你的账户。', confirmBtn: '确认账户', confirmFoot: '如果你没有注册 DivingSlot，请忽略这封邮件。',
     recoverySubj: 'DivingSlot 新密码', recoveryBody: '点击按钮创建新密码。', recoveryBtn: '创建密码', ignoreFoot: '如果不是你本人申请的，请忽略这封邮件。',
     reauthSubj: '你的 DivingSlot 验证码', reauthBody: '在应用中输入此验证码以确认修改密码。', reauthFoot: '10 分钟后失效。如果不是你本人申请的，请修改密码。',
@@ -182,6 +188,12 @@ ${button(url, r.due > 0 && !r.pay_on_site ? s.payBtn : s.viewBtn)}${foot(s.forec
     }
   },
   // El seguro de buceo que el buceador indicó en su perfil caduca pronto
+  // 3 días antes: lo que le falta al buceador para salir (cuestionario médico, seguro, tallas, pago)
+  paperwork: (center, departs, missing, due, url, lang) => {
+    const [l, s] = L(lang)
+    const items = missing.map((k) => k === 'medical' ? s.docsMed : k === 'insurance' ? s.docsIns : k === 'sizes' ? s.docsSizes : s.docsPay(b(peso(due))))
+    return { subject: s.docsSubj(center), html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.docsBody(b(center), b(when(departs, l)))}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${button(url, s.docsBtn)}${foot(s.docsFoot)}`) }
+  },
   insuranceExpiring: (provider, expiry, danUrl, profileUrl, lang) => {
     const [l, s] = L(lang)
     return { subject: s.insSubj, html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.insBody(b(provider), b(day(expiry, l)))}</p>${button(profileUrl, s.profileBtn)}<p><a href="${esc(danUrl)}">${s.danLink}</a></p>${foot(s.insFoot)}`) }

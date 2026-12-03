@@ -3,7 +3,7 @@
 // recordatorio del resto 24 h antes, condiciones del mar, Green Fins y alergias en el manifiesto.
 import { D1 } from './shim.mjs'
 import worker, { handleApi } from '../index.js'
-import { balanceReminders, insuranceReminders, expireUnpaidWithMoney } from '../cron.js'
+import { balanceReminders, paperworkReminders, paperworkMissing, insuranceReminders, expireUnpaidWithMoney } from '../cron.js'
 import { TEMPLATES } from '../email.js'
 import { seaLevel } from '../sea.js'
 
@@ -136,6 +136,26 @@ ok((await balanceReminders(env, ORIGIN)) === 0, 'no se repite')
   ok(!/Diving tomorrow|Pay the rest|Departs/.test(es.subject + es.html) && !/Mañana|Pagar el resto|Salida/.test(en.subject + en.html), 'cada email va en un solo idioma')
   ok(/Morgen/.test(TEMPLATES.tripTomorrow(base, 'u', 'p', 'de').subject) && /明天/.test(TEMPLATES.tripTomorrow(base, 'u', 'p', 'zh-CN').subject) && /Diving tomorrow/.test(TEMPLATES.tripTomorrow(base, 'u', 'p', 'fr').subject), 'alemán, chino y, si no hay traducción, inglés')
   ok(/lang="ko"/.test(TEMPLATES.confirm('u', 'ko').html) && /新しいパスワード/.test(TEMPLATES.recovery('u', 'ja').subject) && /Tu código/.test(TEMPLATES.reauth('123456', 'es').subject), 'emails de la cuenta en el idioma elegido')
+}
+
+section('recordatorio de 3 días con lo que falta')
+{
+  // Las mismas reservas, vistas 48 h antes: la salida queda a 72 h
+  const before = Date.now() - 48 * 36e5
+  mails.length = 0
+  const n3 = await paperworkReminders(env, ORIGIN, before)
+  ok(n3 >= 1 && mails.some((m) => m.to === 'a@x.test' && /^Prepara tu salida/.test(m.subject)) && mails.every((m) => m.url?.startsWith(ORIGIN + '/app/#/')), 'avisa 3 días antes, en su idioma, con enlace a la app', mails)
+  ok((await paperworkReminders(env, ORIGIN, before)) === 0, 'un solo aviso por reserva')
+  ok((await paperworkReminders(env, ORIGIN, Date.now())) === 0, 'a 24 h ya no entra en la ventana')
+  const dep = '2026-12-10T00:00:00Z'
+  const full = { departs_at: dep, activity: 'scuba', medical_done_at: '2026-06-01', medical_result: 'all_no', insurance_provider: 'DAN', insurance_expiry: '2027-01-01', with_gear: 1, wetsuit_size: 'M', due: 0, pay_on_site: 0 }
+  ok(paperworkMissing(full).length === 0, 'con todo en regla no falta nada')
+  ok(paperworkMissing({ ...full, medical_done_at: '2025-12-09' }).join() === 'medical', 'cuestionario caducado el día de la salida')
+  ok(paperworkMissing({ ...full, activity: 'snorkel', medical_done_at: null }).length === 0, 'snorkel sin cuestionario')
+  ok(paperworkMissing({ ...full, insurance_expiry: '2026-12-09', wetsuit_size: null, due: 800 }).join() === 'insurance,sizes,pay', 'seguro caducado, sin tallas y sin pagar')
+  ok(paperworkMissing({ ...full, due: 800, pay_on_site: 1 }).length === 0, 'si paga en el centro no se le pide el pago')
+  const es = TEMPLATES.paperwork('Centro', dep, ['medical', 'pay'], 800, 'u', 'es'), ja = TEMPLATES.paperwork('Centro', dep, ['insurance'], 0, 'u', 'ja')
+  ok(/Cuestionario médico/.test(es.html) && /₱800/.test(es.html) && /ダイビング保険/.test(ja.html) && !/Cuestionario/.test(ja.html), 'el email lista lo que falta en un solo idioma')
 }
 
 section('aviso de caducidad del seguro')

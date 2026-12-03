@@ -204,7 +204,7 @@ export default function App() {
   const home = !seg[0]
 
   return (
-    <div className={isAdmin ? 'app is-admin' : 'app'}>
+    <div className={['app', isAdmin && 'is-admin', (role === 'center' || role === 'admin') && 'desk'].filter(Boolean).join(' ')}>
       <header className={isAdmin ? 'top admin' : 'top'}>
         <Link to="/" className="brand" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <Flag />

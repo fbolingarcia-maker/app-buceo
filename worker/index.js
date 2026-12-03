@@ -15,7 +15,7 @@ import { handleRest } from './rest.js'
 import { handleRpc } from './rpc.js'
 import { handleStorage } from './storage.js'
 import { crearPago, paymongoWebhook } from './payments.js'
-import { cleanup, balanceReminders, insuranceReminders, expireUnpaidWithMoney, updateFx } from './cron.js'
+import { cleanup, balanceReminders, paperworkReminders, insuranceReminders, expireUnpaidWithMoney, updateFx } from './cron.js'
 import { processAllWaitlists } from './plus.js'
 import { RPC } from './rpc.js'
 import { handleSea } from './sea.js'
@@ -128,6 +128,7 @@ export default {
     ectx.waitUntil(pruneVisits(env).catch(onFail('visitas')))
     ectx.waitUntil(dailyDigest(env).catch(onFail('resumen diario')))
     ectx.waitUntil(balanceReminders(env, env.APP_ORIGIN || 'https://divingslot.com').catch(onFail('recordatorios de pago')))
+    ectx.waitUntil(paperworkReminders(env, env.APP_ORIGIN || 'https://divingslot.com').catch(onFail('recordatorios de 3 días')))
     ectx.waitUntil(insuranceReminders(env, env.APP_ORIGIN || 'https://divingslot.com').catch(onFail('avisos de seguro')))
     ectx.waitUntil(expireUnpaidWithMoney(env).catch(onFail('reservas caducadas con pagos')))
     ectx.waitUntil(expireRebookChoices(env).catch(onFail('plazo para elegir otro día')))

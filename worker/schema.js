@@ -259,6 +259,7 @@ export const TABLES = {
     ['discount_php', 'int', { nn: true, def: '0', check: 'discount_php >= 0' }],
     ['pay_on_site', 'bool', { nn: true, def: '0' }],
     ['balance_reminded_at', 'ts'], // recordatorio del día antes (hora, lugar, mar y el resto si queda algo)
+    ['paperwork_reminded_at', 'ts'], // recordatorio de 3 días antes con lo que le falta (cuestionario, seguro, tallas, pago)
     // Salida cancelada por el centro (23 nov, worker/rebook.js): el buceador elige otra salida del centro o el reembolso
     ['refund_choice', 'text', { check: ENUM('refund_choice', ['pending', 'rebooking', 'rebooked', 'refund']) }],
     ['choice_until', 'ts'],

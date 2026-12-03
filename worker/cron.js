@@ -50,6 +50,43 @@ export async function balanceReminders(env, origin = 'https://divingslot.com') {
   return sent
 }
 
+// Cada hora: 3 días antes de la salida, un único aviso (email en su idioma + push) a quien le falta algo para salir:
+// cuestionario médico vigente el día de la salida (no en snorkel), seguro vigente, tallas si alquila equipo o pago online.
+// Ventana de 60 a 78 h; si reserva más tarde, ya le llega el recordatorio del día antes. paperwork_reminded_at evita repetirlo.
+export async function paperworkReminders(env, origin = 'https://divingslot.com', now = Date.now()) {
+  const rows = await all(env.DB, `SELECT b.id, b.diver_id, b.with_gear, b.pay_on_site, b.amount_php - b.paid_php AS due, t.departs_at, t.activity, c.name AS center,
+      d.medical_done_at, d.medical_result, d.insurance_provider, d.insurance_expiry, d.wetsuit_size, d.bcd_size, d.fin_size, d.locale, u.email
+    FROM bookings b JOIN trips t ON t.id = b.trip_id JOIN centers c ON c.id = t.center_id JOIN divers d ON d.id = b.diver_id JOIN users u ON u.id = d.user_id
+    WHERE b.status = 'confirmed' AND b.source = 'app' AND b.paperwork_reminded_at IS NULL AND t.status = 'published'
+      AND t.departs_at BETWEEN ? AND ? LIMIT 60`, new Date(now + 60 * 36e5).toISOString(), new Date(now + 78 * 36e5).toISOString())
+  let sent = 0
+  for (const r of rows) {
+    const missing = paperworkMissing(r)
+    // Se marca aunque no le falte nada: así no se vuelve a revisar
+    const u = await env.DB.prepare('UPDATE bookings SET paperwork_reminded_at = ? WHERE id = ? AND paperwork_reminded_at IS NULL').bind(nowIso(), r.id).run()
+    if (!u?.meta?.changes || !missing.length) continue
+    const url = origin + (missing.length === 1 && missing[0] === 'pay' ? '/app/#/reservas' : '/app/#/perfil?ver=buceo')
+    if (r.email) await sendEmail(env, r.email, TEMPLATES.paperwork(r.center, r.departs_at, missing, r.due, url, r.locale))
+      .then(() => sent++).catch((e) => console.error('recordatorio 3 días', e.message))
+    await notifyDiver(env, r.diver_id, { title: 'Prepara tu salida · Get ready', body: `${r.center} · ${missing.length} pendiente(s) / to do`, url: url.split('#')[1], tag: 'docs-' + r.id }).catch(() => 0)
+  }
+  return sent
+}
+
+// Lo que le falta (misma regla que missingFor en CentroAgenda.jsx, pero con validez el día de la salida)
+export function paperworkMissing(r) {
+  const dep = new Date(Date.parse(r.departs_at) + 8 * 36e5).toISOString().slice(0, 10)
+  const m = []
+  if (r.activity !== 'snorkel') {
+    const until = r.medical_done_at && r.medical_result ? new Date(Date.parse(r.medical_done_at + 'T00:00:00Z') + 365 * 864e5).toISOString().slice(0, 10) : null
+    if (!until || until <= dep) m.push('medical')
+  }
+  if (!r.insurance_provider || (r.insurance_expiry && r.insurance_expiry < dep)) m.push('insurance')
+  if (r.with_gear && !(r.wetsuit_size || r.bcd_size || r.fin_size)) m.push('sizes')
+  if (r.due > 0 && !r.pay_on_site) m.push('pay')
+  return m
+}
+
 // Tipos de cambio para mostrar precios aproximados a los extranjeros (el cobro siempre es en pesos). Una vez al día.
 export async function updateFx(env, now = Date.now()) {
   const cur = await first(env.DB, "SELECT value FROM app_config WHERE key = 'fx'")

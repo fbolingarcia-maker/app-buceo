@@ -687,3 +687,46 @@ body.cta-open .sticky-cta { bottom: calc(12px + env(safe-area-inset-bottom)); }
   .no-print { display: none !important; }
 }
 .booking-links .linkish { min-height: 36px; text-decoration: none; }
+
+/* Escritorio para centros y administración (3 dic 2026): menú lateral en vez de la barra inferior y área más ancha,
+   como los paneles de FareHarbor, Bookeo o Dive Admin. En móvil no cambia nada. */
+@media (min-width: 1024px) {
+  .app.desk { max-width: none; margin: 0; padding: 0 32px 32px 248px; }
+  .app.desk > header, .app.desk > main, .app.desk > .banner { max-width: 1080px; margin-left: auto; margin-right: auto; }
+  .app.desk .tabs { top: 0; bottom: 0; right: auto; width: 216px; flex-direction: column; justify-content: flex-start; gap: 2px;
+    padding: 88px 12px 16px; border-top: 0; border-right: 1px solid var(--line); background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .app.desk .tab { flex: none; max-width: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 14px;
+    border-radius: 10px; font-size: 14.5px; position: relative; }
+  .app.desk .tab span { font-size: 18px; height: 22px; }
+  .app.desk .tab:hover { background: var(--bg); color: var(--ink); }
+  .app.desk .tab.on { background: color-mix(in srgb, var(--oceano) 10%, transparent); }
+  .app.desk .tab .badge { position: static; margin-left: auto; }
+  .app.desk .kpis { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* Agenda: vista Semana */
+.view-switch { margin: 0 0 10px; display: inline-flex; gap: 0; border-radius: 10px; box-shadow: 0 0 0 1px var(--field); overflow: hidden; }
+.view-switch button { border: 0; background: none; padding: 8px 16px; min-height: 38px; font: 600 14px var(--font-ui); color: var(--ink-2); cursor: pointer; }
+.view-switch button.on { background: var(--oceano); color: #fff; }
+.week-grid { display: grid; gap: 10px; }
+@media (min-width: 900px) { .week-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; } .week-day { min-height: 120px; } }
+.week-day { background: var(--card); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+/* En el móvil los días sin salidas ocupan una sola línea */
+@media (max-width: 899px) { .week-day:has(.week-empty) { flex-direction: row; align-items: baseline; padding: 6px 8px; } }
+.week-day.today { box-shadow: 0 0 0 2px var(--oceano); }
+.week-day.past { opacity: .62; }
+.week-head { border: 0; background: none; display: flex; align-items: baseline; gap: 6px; padding: 2px 4px; cursor: pointer; color: var(--ink); text-align: left; }
+.week-head small { text-transform: uppercase; font: 700 11px var(--font-ui); color: var(--ink-3); letter-spacing: .04em; }
+.week-head b { font-size: 18px; }
+.week-empty { margin: 0; padding: 0 4px; font-size: 12.5px; color: var(--ink-3); }
+.week-trip { border: 0; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 10px;
+  background: color-mix(in srgb, var(--oceano) 7%, var(--card)); color: var(--ink); font: inherit; }
+.week-trip:hover { background: color-mix(in srgb, var(--oceano) 13%, var(--card)); }
+.week-trip.st-draft { background: color-mix(in srgb, var(--warn) 8%, var(--card)); }
+.week-trip.st-cancelled_weather { background: color-mix(in srgb, var(--bad) 7%, var(--card)); text-decoration: line-through; }
+.week-trip .bar { height: 5px; display: block; }
+.week-trip .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.week-boat { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-trip .pill { align-self: flex-start; height: 20px; font-size: 11px; }
+.ok-txt { color: var(--ok); font-weight: 600; }
+.warn-txt { color: var(--warn); font-weight: 600; }

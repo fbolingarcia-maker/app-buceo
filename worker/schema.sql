@@ -244,6 +244,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   discount_php INTEGER NOT NULL DEFAULT 0 CHECK (discount_php >= 0),
   pay_on_site INTEGER NOT NULL DEFAULT 0,
   balance_reminded_at TEXT,
+  paperwork_reminded_at TEXT,
   refund_choice TEXT CHECK (refund_choice IN ('pending', 'rebooking', 'rebooked', 'refund')),
   choice_until TEXT,
   rebooked_to TEXT,

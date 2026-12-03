@@ -30,6 +30,9 @@ export default function CentroAgenda() {
   const [team, setTeam] = useState([])
   const [tg, setTg] = useState([])
   const [day, setDay] = useState(() => hashParam('dia') || today)
+  // Vista Día (detalle y manifiesto) o Semana (los 7 días de un vistazo); se recuerda en este navegador
+  const [view, setView] = useState(() => { try { return localStorage.getItem('agendaView') || 'day' } catch (e) { return 'day' } })
+  const pickView = (v) => { setView(v); try { localStorage.setItem('agendaView', v) } catch (e) { /* sin almacenamiento */ } }
   const [trips, setTrips] = useState(null)
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(null) // id de la acción en curso (evita dobles toques)
@@ -115,6 +118,12 @@ export default function CentroAgenda() {
         <h1>{t('Agenda')}</h1>
         <span className="row wrap" style={{ gap: 6 }}>{!readOnly && <QrCheckin ghost onDone={() => load()} />}<Link to="/centro/nueva" className="btn small">{t('+ Salida')}</Link></span>
       </div>
+      <div className="seg view-switch" role="group" aria-label={t('Vista')}>
+        <button type="button" aria-pressed={view === 'day'} className={view === 'day' ? 'on' : ''} onClick={() => pickView('day')}>{t('Día')}</button>
+        <button type="button" aria-pressed={view === 'week'} className={view === 'week' ? 'on' : ''} onClick={() => pickView('week')}>{t('Semana')}</button>
+      </div>
+      {view === 'week' && <WeekView centerId={center.id} day={day} today={today} onPick={(d) => { setDay(d); pickView('day') }} />}
+      {view === 'day' && <>
       <div className="days" role="group" aria-label={t('Día')}>
         {Array.from({ length: 17 }, (_, i) => addDays(today, i - 3)).map((d) => (
           <button key={d} type="button" aria-pressed={d === day} className={d === day ? 'day on' : 'day'} onClick={() => setDay(d)}>
@@ -132,6 +141,7 @@ export default function CentroAgenda() {
       {trips?.length === 0 && <div className="card muted center">{t('No hay salidas este día.')} <Link to="/centro/nueva">{t('Crear una')}</Link></div>}
       {trips && trips.map((tr) => <TripCard readOnly={readOnly} key={tr.id} t={tr} center={center} verified={verified} run={run} busy={busy} defaultOpen={trips.length === 1} offline={!!offline} offlineCheckin={offlineCheckin}
         guides={<GuideAssign trip={tr} team={team} assigned={tg.filter((g) => g.trip_id === tr.id)} onSaved={loadGuides} readOnly={readOnly} />} />)}
+      </>}
       {msg && (
         <div className={msg.ok ? 'toast' : 'toast err'} role={msg.ok ? 'status' : 'alert'} aria-live="polite">
           <span>{msg.text}</span>
@@ -171,6 +181,70 @@ function LastMinute({ trip, run, busy, free }) {
           run(Promise.resolve({ error: r.error }), n ? t('Guardado. Avisados {n} buceadores.', { n }) : pct ? t('Descuento de última hora aplicado') : t('Plazas de última hora guardadas'), 'lm' + trip.id)
         }}>{t('Aplicar')}</button>
       </div>
+    </div>
+  )
+}
+
+// Semana de un vistazo: cada salida con su ocupación y cuántos buceadores están listos para salir. Al tocar un día se abre
+// su vista de detalle (manifiesto, check-in). Buenas prácticas de FareHarbor/Bookeo: calendario semanal para la oficina.
+function WeekView({ centerId, day, today, onPick }) {
+  const monday = (d) => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return addDays(d, -((w + 6) % 7)) }
+  const [start, setStart] = useState(() => monday(day))
+  const [trips, setTrips] = useState(null)
+  useEffect(() => {
+    let live = true
+    setTrips(null)
+    const from = dayRange(start)[0], to = dayRange(addDays(start, 6))[1]
+    supabase.from('trips').select(TRIP_SELECT).eq('center_id', centerId).gte('departs_at', from).lt('departs_at', to).order('departs_at')
+      .then(({ data, error }) => { if (live) setTrips(error ? false : data || []) })
+    return () => { live = false }
+  }, [centerId, start])
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
+  const dayOf = (iso) => manilaDate(new Date(iso))
+  const total = (trips || []).filter((tr) => tr.status !== 'draft' && tr.status !== 'cancelled_weather').reduce((a, tr) => { const s = seatsSummary(tr); return { b: a.b + s.booked, o: a.o + s.operative } }, { b: 0, o: 0 })
+  return (
+    <div className="week">
+      <div className="row between wrap" style={{ gap: 8, margin: '4px 0 10px' }}>
+        <span className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn small ghost" aria-label={t('Semana anterior')} onClick={() => setStart(addDays(start, -7))}>‹</button>
+          <button type="button" className="btn small ghost" onClick={() => setStart(monday(today))}>{t('Esta semana')}</button>
+          <button type="button" className="btn small ghost" aria-label={t('Semana siguiente')} onClick={() => setStart(addDays(start, 7))}>›</button>
+        </span>
+        <span className="small muted">{dayLabel(start, { day: 'numeric', month: 'short' })} – {dayLabel(addDays(start, 6), { day: 'numeric', month: 'short' })}{trips?.length ? ' · ' + t('{b}/{o} plazas ocupadas', { b: total.b, o: total.o }) : ''}</span>
+      </div>
+      {trips === null && <p className="muted">{t('Cargando…')}</p>}
+      {trips === false && <div className="msg err" role="alert">{t('No se pudo cargar la agenda.')}</div>}
+      {trips && (
+        <div className="week-grid">
+          {days.map((d) => {
+            const ts = trips.filter((tr) => dayOf(tr.departs_at) === d)
+            return (
+              <section key={d} className={'week-day' + (d === today ? ' today' : '') + (d < today ? ' past' : '')}>
+                <button type="button" className="week-head" onClick={() => onPick(d)} aria-label={dayLabel(d, { weekday: 'long', day: 'numeric', month: 'long' })}>
+                  <small>{d === today ? t('Hoy') : dayLabel(d, { weekday: 'short' })}</small><b>{dayLabel(d, { day: 'numeric' })}</b>
+                </button>
+                {ts.length === 0 && <p className="week-empty">{t('Sin salidas')}</p>}
+                {ts.map((tr) => {
+                  const s = seatsSummary(tr)
+                  const active = (tr.bookings || []).filter((b) => b.status === 'confirmed' || b.status === 'pending_payment')
+                  const withProfile = active.filter((b) => b.divers)
+                  const ready = withProfile.filter((b) => !missingFor(b, tr).length).length
+                  const pct = s.operative ? Math.min(100, Math.round((s.booked / s.operative) * 100)) : 0
+                  return (
+                    <button key={tr.id} type="button" className={'week-trip st-' + tr.status} onClick={() => onPick(d)}>
+                      <span className="row between" style={{ gap: 6 }}><b>{time(tr.departs_at)}</b><span className="small">{s.booked}/{s.operative}</span></span>
+                      <span className="small week-boat">{tr.boats?.name}</span>
+                      <span className="bar" aria-hidden="true"><span style={{ width: pct + '%' }} /></span>
+                      {tr.status !== 'published' && <span className={'pill' + (tr.status === 'draft' ? ' warn' : tr.status === 'cancelled_weather' ? ' bad' : '')}>{TRIP_STATUS[tr.status]}</span>}
+                      {withProfile.length > 0 && tr.status === 'published' && <span className={'small ' + (ready === withProfile.length ? 'ok-txt' : 'warn-txt')}>{t('Listos {a}/{b}', { a: ready, b: withProfile.length })}</span>}
+                    </button>
+                  )
+                })}
+              </section>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -287,7 +361,7 @@ function TripCard({ t: trip, center, verified, run, busy, defaultOpen, offline, 
           )}
           {!readOnly && !started && askable.length > 0 && (
             <div className="msg warn row between wrap" style={{ gap: 8 }}>
-              <span className="small">{t('A {n} buceadores les falta algo para salir.', { n: askable.length })}</span>
+              <span className="small">{t('A {n} buceadores les falta algo para salir.', { n: askable.length })} <span className="muted">{t('DivingSlot se lo recuerda solo 3 días antes y el día anterior.')}</span></span>
               <button type="button" className="btn small" disabled={askable.every(([b]) => asked[b.id])} onClick={() => ask(askable.filter(([b]) => !asked[b.id]))}>{t('Pedírselo a todos')}</button>
             </div>
           )}

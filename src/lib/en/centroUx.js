@@ -12,4 +12,8 @@ export default {
   '{n} buceador sin cuestionario médico en los próximos 3 días': '{n} diver without a medical questionnaire in the next 3 days',
   '{n} buceadores sin cuestionario médico en los próximos 3 días': '{n} divers without a medical questionnaire in the next 3 days',
   'buceador': 'diver', 'sin cuestionario médico': 'no medical form', 'sin pagar': 'unpaid', 'sin seguro': 'no insurance', 'sin tallas': 'no sizes',
+  // Vista Semana de la agenda y escritorio (3 dic 2026)
+  'Vista': 'View', 'Semana': 'Week', 'Semana anterior': 'Previous week', 'Esta semana': 'This week', 'Semana siguiente': 'Next week',
+  '{b}/{o} plazas ocupadas': '{b}/{o} spots booked', 'Sin salidas': 'No trips',
+  'DivingSlot se lo recuerda solo 3 días antes y el día anterior.': 'DivingSlot reminds them automatically 3 days before and the day before.',
 }
