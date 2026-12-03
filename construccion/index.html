@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex" />
   <title>DivingSlot · En construcción · Under construction</title>
   <meta name="description" content="DivingSlot: reserva salidas de buceo en Filipinas. Muy pronto. · Book dive trips in the Philippines. Coming soon." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 20'><rect width='30' height='20' fill='%23d62828'/><polygon points='0,0 6,0 30,16 30,20 24,20 0,4' fill='white'/></svg>" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <style>
     :root { --bg: #f4f8fb; --card: #ffffff; --ink: #0f2a3a; --muted: #5d7282; --brand: #0b5e8a; --line: #dbe6ee; }
     @media (prefers-color-scheme: dark) {
@@ -24,7 +24,7 @@
       width: 100%; max-width: 460px; background: var(--card); border: 1px solid var(--line);
       border-radius: 18px; padding: 36px 28px; text-align: center;
     }
-    .flag { width: 72px; height: 48px; border-radius: 6px; display: block; margin: 0 auto 18px; }
+    .logo.big { width: 238px; height: 60px; display: block; margin: 0 auto 22px; }
     h1 { margin: 0; font-size: 28px; letter-spacing: -0.5px; }
     .tag { margin: 4px 0 26px; color: var(--muted); }
     h2 { margin: 0 0 6px; font-size: 20px; color: var(--brand); }
@@ -35,10 +35,7 @@
 </head>
 <body>
   <main>
-    <svg class="flag" viewBox="0 0 30 20" aria-hidden="true">
-      <rect width="30" height="20" fill="#d62828" />
-      <polygon points="0,0 6,0 30,16 30,20 24,20 0,4" fill="#fff" />
-    </svg>
+    <picture><source srcset="/logo-dark.svg" media="(prefers-color-scheme: dark)"><img class="logo big" src="/logo.svg" alt="DivingSlot" width="238" height="60"></picture>
     <h1>Get your slot and dive</h1>
     <p class="tag">Filipinas · Philippines</p>
 

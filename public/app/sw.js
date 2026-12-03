@@ -1,7 +1,7 @@
 // Service worker de la app (/app/): que se abra sin cobertura (en el barco, en el puerto).
 // Pantallas: red primero y, sin red, la última copia. Ficheros con hash (/assets/): caché primero.
 // La API (/api/) nunca se guarda aquí: los datos sin red los guarda la propia app (agenda del centro).
-const CACHE = 'ds-app-v2'
+const CACHE = 'ds-app-v3' // v3: logotipo nuevo (dic 2026), borra los iconos antiguos de la caché
 const SHELL = '/app/'
 
 self.addEventListener('install', (e) => {

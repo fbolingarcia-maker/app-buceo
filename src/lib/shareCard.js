@@ -1,6 +1,7 @@
 // Tarjeta vertical (1080×1920) de una inmersión para compartir en stories, con el aspecto del sistema de diseño:
 // fondo abisal (o la foto con una capa oscura), el punto en mayúsculas grandes, tres cifras y el medidor de profundidad.
 // Todo se dibuja en el móvil: no se sube nada a ningún servidor.
+import { drawLogo } from './logoPaths'
 import { t, locale } from './i18n'
 import { TZ } from './format'
 
@@ -70,10 +71,9 @@ async function draw({ log, photoUrl, centerName, isRecord }) {
     } catch { /* si la foto falla, se queda el fondo liso */ }
   }
 
-  // Marca: bandera de buceo y «DivingSlot»
-  ctx.fillStyle = '#d62828'; ctx.fillRect(X, 96, 54, 36)
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(X, 96); ctx.lineTo(X + 11, 96); ctx.lineTo(X + 54, 125); ctx.lineTo(X + 54, 132); ctx.lineTo(X + 43, 132); ctx.lineTo(X, 103); ctx.closePath(); ctx.fill()
-  ctx.font = '800 40px ' + UI; ctx.fillText('DivingSlot', X + 72, 128)
+  // Marca: logotipo de DivingSlot (versión para fondo oscuro)
+  drawLogo(ctx, X, 90, 46)
+  ctx.fillStyle = '#fff'
 
   const max = +log.max_depth_m || 0, avg = +log.avg_depth_m || 0
 

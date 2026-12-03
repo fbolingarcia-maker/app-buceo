@@ -135,7 +135,7 @@ const centresOf = (d) => data.centers.filter((c) => c.dest === d.name).sort((a, 
 const pageUrl = (l, d) => SITE + L[l].base + (d ? slug(d.name) : '')
 const appUrl = (route) => '/app/#' + route
 
-const FLAG = '<svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" rx="2" fill="#d62828"/><polygon points="0,0 6,0 30,16 30,20 24,20 0,4" fill="#fff"/></svg>'
+const LOGO = '<picture><source srcset="/logo-dark.svg" media="(prefers-color-scheme: dark)"><img class="logo" src="/logo.svg" alt="" width="99" height="25"></picture>'
 
 function layout(l, { title, desc, url, alt, h1, body, jsonld }) {
   const T = L[l]
@@ -163,13 +163,13 @@ function layout(l, { title, desc, url, alt, h1, body, jsonld }) {
 <meta property="og:image" content="${SITE}/og-image.png">
 <meta property="og:locale" content="${l === 'en' ? 'en_US' : 'es_ES'}">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/icon-192.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/dive/dive.css">
 <script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>
 </head>
 <body>
 <header class="top"><div class="wrap top-in">
-<a href="/" class="brand" aria-label="DivingSlot">${FLAG}<span>DivingSlot</span></a>
+<a href="/" class="brand" aria-label="DivingSlot">${LOGO}</a>
 <nav class="top-nav" aria-label="Main"><a href="${alt.replace(SITE, '')}" hreflang="${L[T.other].lang}" lang="${L[T.other].lang}">${T.switchTo}</a><a href="/app/" class="btn sm">${T.openApp}</a></nav>
 </div></header>
 <main class="wrap">

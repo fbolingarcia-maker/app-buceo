@@ -28,13 +28,20 @@ a { color: var(--brand); }
 .top { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center;
   padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 700; font-size: 18px; text-decoration: none; color: var(--ink); }
-.brand-name { white-space: nowrap; }
+/* Logotipo (src/lib/Logo.jsx): tinta azul noche y terracota; en oscuro, crema y coral */
+.logo { display: block; flex: none; }
+.lg-i { fill: #0a1d2b; } .lg-a { fill: #b4432a; } .lg-s { fill: #fff; }
+@media (prefers-color-scheme: dark) { .lg-i { fill: #f4f0e8; } .lg-a { fill: #e8603f; } .lg-s { fill: #f4f0e8; } }
+/* El lema acompaña al logotipo en pantallas anchas; en el móvil basta el logotipo */
+.brand-name { white-space: nowrap; font: 600 12px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2);
+  padding-left: 10px; margin-left: 2px; border-left: 1px solid var(--line); }
+@media (max-width: 640px) { .brand-name { display: none; } }
 /* En móvil, más pequeño para que quepa en una sola línea junto a los botones */
 @media (max-width: 420px) {
-  .top .brand { gap: 6px !important; } .brand-name { font-size: 13px; letter-spacing: -0.2px; }
+  .top .brand { gap: 6px !important; }
   .top > .row { gap: 6px !important; } .top .btn.small { padding: 6px 8px; }
 }
-@media (max-width: 380px) { .top { padding-left: 10px; padding-right: 10px; } .brand-name { font-size: 12px; letter-spacing: -0.3px; } }
+@media (max-width: 380px) { .top { padding-left: 10px; padding-right: 10px; } }
 main { padding: 16px; }
 h1 { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 16px; text-wrap: balance; }
 h2 { font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; margin: 28px 0 8px; }
@@ -217,6 +224,7 @@ a.card.trip.full { opacity: .6; }
 :root { --admin: #2b1d5c; --admin-2: #4a35a0; --admin-ink: #fff; }
 .top.admin { background: linear-gradient(90deg, var(--admin), var(--admin-2)); border-bottom-color: transparent; color: var(--admin-ink); }
 .top.admin .brand { color: var(--admin-ink); }
+.top.admin .lg-i, .top.admin .lg-s { fill: #fff; } .top.admin .lg-a { fill: #ffb199; } .top.admin .brand-name { color: inherit; border-left-color: rgba(255,255,255,.35); }
 .top.admin .btn.ghost { background: transparent; color: var(--admin-ink); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
 .top.admin .btn.ghost[aria-pressed="true"], .top.admin .btn.ghost.on { background: rgba(255,255,255,.18); }
 .pill.admin-pill { background: #f4b400; color: #1d1300; white-space: nowrap; }

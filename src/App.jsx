@@ -1,3 +1,4 @@
+import Logo from './lib/Logo'
 import { Suspense, useEffect, useState } from 'react'
 import { useAuth } from './lib/auth'
 import { trackView } from './lib/track'
@@ -126,15 +127,6 @@ function Flash() {
   return <div className="toast" role="status"><span>{text}</span> <button type="button" onClick={() => setText(null)}>{t('Cerrar')}</button></div>
 }
 
-function Flag() {
-  return (
-    <svg width="27" height="18" viewBox="0 0 30 20" aria-hidden="true" style={{ borderRadius: 2 }}>
-      <rect width="30" height="20" fill="#d62828" />
-      <polygon points="0,0 6,0 30,16 30,20 24,20 0,4" fill="#fff" />
-    </svg>
-  )
-}
-
 // Centro: mensajes de los buceadores (bandeja), con cuántos hay sin leer
 function InboxButton({ on }) {
   const u = useChatUnread()
@@ -207,7 +199,7 @@ export default function App() {
     <div className={['app', isAdmin && 'is-admin', (role === 'center' || role === 'admin') && 'desk'].filter(Boolean).join(' ')}>
       <header className={isAdmin ? 'top admin' : 'top'}>
         <Link to="/" className="brand" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <Flag />
+          <Logo height={24} />
           <span className="brand-name">{t('Reserva tu plaza y bucea')}</span>
           {isAdmin ? <span className="pill admin-pill" style={{ fontSize: 11 }}>{t('Admin')}</span>
             : session && isCenter && <span className="pill" style={{ fontSize: 11 }}>{t('Centro')}</span>}

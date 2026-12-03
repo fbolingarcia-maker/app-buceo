@@ -26,7 +26,12 @@ p { margin: 0 0 8px; }
 .top { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
 .top-in { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 12px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 800; font-size: 18px; }
-.flag { width: 28px; height: 19px; flex: none; }
+.brand .logo { display: block; height: 25px; width: auto; }
+.brand picture { display: block; line-height: 0; }
+/* Páginas generadas antes del logotipo nuevo (dic 2026): llevan la bandera antigua y el texto; se cambian por el logotipo sin regenerarlas */
+.brand .flag, .brand .flag + span { display: none; }
+.brand:has(.flag)::before { content: ""; display: block; width: 99px; height: 25px; background: url(/logo.svg) no-repeat left center / contain; }
+@media (prefers-color-scheme: dark) { .brand:has(.flag)::before { background-image: url(/logo-dark.svg); } }
 .top-nav { display: flex; align-items: center; gap: 16px; }
 .top-nav > a:not(.btn) { color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: 15px; }
 

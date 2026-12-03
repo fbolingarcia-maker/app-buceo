@@ -5,6 +5,7 @@
 // y, si el navegador no lo permite, se graba en tiempo real con MediaRecorder; no se sube nada.
 // Fondo: la costa de Filipinas de Natural Earth (dominio público, phLand.js) dibujada en el propio lienzo:
 // no depende de servidores de mapas ni de CORS, y se ve igual sin conexión.
+import { drawLogo } from './logoPaths'
 import { t, locale } from './i18n'
 import PH from './phLand'
 
@@ -166,9 +167,9 @@ function spaced(ctx, text, x, y, sp) {
 }
 function fitText(ctx, text, max) { let s = text; while (ctx.measureText(s).width > max && s.length > 2) s = s.slice(0, -2) + '…'; return s }
 function brand(ctx, x, y) {
-  ctx.fillStyle = '#d62828'; ctx.fillRect(x, y, 54, 36)
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 11, y); ctx.lineTo(x + 54, y + 29); ctx.lineTo(x + 54, y + 36); ctx.lineTo(x + 43, y + 36); ctx.lineTo(x, y + 7); ctx.closePath(); ctx.fill()
-  ctx.font = '800 40px ' + UI; ctx.fillText('DivingSlot', x + 72, y + 32)
+  const f = ctx.fillStyle
+  drawLogo(ctx, x, y - 4, 46)
+  ctx.fillStyle = f
 }
 const dateLabel = (d) => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Manila' }).format(new Date(d + 'T12:00:00+08:00'))
 

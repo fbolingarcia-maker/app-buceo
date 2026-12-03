@@ -14,6 +14,8 @@ const button = (url, label) => `<p><a href="${esc(url)}" style="background:#0b5e
 const foot = (s) => `<p style="color:#5d7282;font-size:13px">${s}</p>`
 const note = (s) => `<p style="background:#f3f6f8;padding:10px 12px;border-radius:8px">${s}</p>`
 const wrap = (lang, body) => `<div lang="${lang}" style="font-family:-apple-system,Segoe UI,Roboto,'Noto Sans',sans-serif;max-width:520px">${body}</div>`
+// Cabecera con el logotipo (PNG: Gmail y Outlook no muestran SVG). Si se bloquean las imágenes, se lee «DivingSlot».
+const HEAD = '<p style="margin:0 0 18px"><img src="https://divingslot.com/logo-email.png" width="150" height="38" alt="DivingSlot" style="display:block;border:0;font:700 24px Arial,sans-serif;color:#0a1d2b"></p>'
 const b = (s) => `<b>${esc(s)}</b>`
 // Fecha y hora de Manila en el idioma del email
 const when = (iso, lang) => new Date(iso).toLocaleString(LOC[lang], { timeZone: 'Asia/Manila', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
@@ -147,18 +149,18 @@ const L = (lang) => { const l = mailLang(lang); return [l, S[l]] }
 
 // Plantillas: el último parámetro es siempre el idioma (es, en, de, ko, ja, zh; si no, inglés)
 export const TEMPLATES = {
-  confirm: (url, lang) => { const [l, s] = L(lang); return { subject: s.confirmSubj, html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.confirmBody}</p>${button(url, s.confirmBtn)}${foot(s.confirmFoot)}`) } },
-  recovery: (url, lang) => { const [l, s] = L(lang); return { subject: s.recoverySubj, html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.recoveryBody}</p>${button(url, s.recoveryBtn)}${foot(s.ignoreFoot)}`) } },
+  confirm: (url, lang) => { const [l, s] = L(lang); return { subject: s.confirmSubj, html: wrap(l, `${HEAD}<p>${s.confirmBody}</p>${button(url, s.confirmBtn)}${foot(s.confirmFoot)}`) } },
+  recovery: (url, lang) => { const [l, s] = L(lang); return { subject: s.recoverySubj, html: wrap(l, `${HEAD}<p>${s.recoveryBody}</p>${button(url, s.recoveryBtn)}${foot(s.ignoreFoot)}`) } },
   reauth: (code, lang) => { const [l, s] = L(lang); return { subject: s.reauthSubj, html: wrap(l, `<h2>DivingSlot</h2><p>${s.reauthBody}</p><p style="font-size:28px;letter-spacing:6px;font-weight:700" data-code="1">${esc(code)}</p>${foot(s.reauthFoot)}`) } },
   centerReviewed: (name, decision, text, url, lang) => {
     const [l, s] = L(lang); const ok = decision === 'verified'
-    return { subject: ok ? s.verifiedSubj : s.reviewSubj, html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${ok ? s.verifiedBody(b(name)) : s.reviewBody(b(name))}</p>${text ? note(esc(text)) : ''}${button(url, s.openBtn)}`) }
+    return { subject: ok ? s.verifiedSubj : s.reviewSubj, html: wrap(l, `${HEAD}<p>${ok ? s.verifiedBody(b(name)) : s.reviewBody(b(name))}</p>${text ? note(esc(text)) : ''}${button(url, s.openBtn)}`) }
   },
   // 24 h antes: enlace para pagar el resto (o recordatorio de llevarlo en efectivo)
   balanceDue: (center, departs, due, url, cash, lang) => {
     const [l, s] = L(lang)
     return { subject: cash ? s.tomorrowSubj(center) : s.paySubj,
-      html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${(cash ? s.cashBody : s.payBody)(b(center), esc(when(departs, l)), `<b>${peso(due)}</b>`)}</p>${button(url, cash ? s.viewBtn : s.payBtn)}${foot(s.cardFoot)}`) }
+      html: wrap(l, `${HEAD}<p>${(cash ? s.cashBody : s.payBody)(b(center), esc(when(departs, l)), `<b>${peso(due)}</b>`)}</p>${button(url, cash ? s.viewBtn : s.payBtn)}${foot(s.cardFoot)}`) }
   },
   // Día antes de la salida: hora, lugar, contacto, mar previsto y lo que queda por pagar
   tripTomorrow: (r, url, profileUrl, lang) => {
@@ -173,7 +175,7 @@ export const TEMPLATES = {
     const pay = r.due <= 0 ? s.paid : r.pay_on_site ? s.dueCash(due) : s.dueApp(due)
     return {
       subject: s.tomorrowSubj(r.center),
-      html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.ready}</p>
+      html: wrap(l, `${HEAD}<p>${s.ready}</p>
 <table style="border-collapse:collapse;font-size:15px">
 ${row(s.departs, `<b>${esc(when(r.departs_at, l))}</b>`)}
 ${row(s.centre, `${b(r.center)}${place ? '<br>' + esc(place) : ''}<br><a href="${esc(map)}">${s.map}</a>${wa ? ` · <a href="${esc(wa)}">WhatsApp</a>` : ''}`)}
@@ -192,22 +194,22 @@ ${button(url, r.due > 0 && !r.pay_on_site ? s.payBtn : s.viewBtn)}${foot(s.forec
   paperwork: (center, departs, missing, due, url, lang) => {
     const [l, s] = L(lang)
     const items = missing.map((k) => k === 'medical' ? s.docsMed : k === 'insurance' ? s.docsIns : k === 'sizes' ? s.docsSizes : s.docsPay(b(peso(due))))
-    return { subject: s.docsSubj(center), html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.docsBody(b(center), b(when(departs, l)))}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${button(url, s.docsBtn)}${foot(s.docsFoot)}`) }
+    return { subject: s.docsSubj(center), html: wrap(l, `${HEAD}<p>${s.docsBody(b(center), b(when(departs, l)))}</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${button(url, s.docsBtn)}${foot(s.docsFoot)}`) }
   },
   insuranceExpiring: (provider, expiry, danUrl, profileUrl, lang) => {
     const [l, s] = L(lang)
-    return { subject: s.insSubj, html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.insBody(b(provider), b(day(expiry, l)))}</p>${button(profileUrl, s.profileBtn)}<p><a href="${esc(danUrl)}">${s.danLink}</a></p>${foot(s.insFoot)}`) }
+    return { subject: s.insSubj, html: wrap(l, `${HEAD}<p>${s.insBody(b(provider), b(day(expiry, l)))}</p>${button(profileUrl, s.profileBtn)}<p><a href="${esc(danUrl)}">${s.danLink}</a></p>${foot(s.insFoot)}`) }
   },
   // Lista de espera: se ha liberado una plaza y está retenida unos minutos para el buceador
   waitlistOffer: (center, departs, mins, url, lang) => {
     const [l, s] = L(lang)
-    return { subject: s.waitSubj(center), html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.waitBody(b(center), esc(when(departs, l)), `<b>${s.mins(mins)}</b>`)}</p>${button(url, s.waitBtn)}${foot(s.waitFoot)}`) }
+    return { subject: s.waitSubj(center), html: wrap(l, `${HEAD}<p>${s.waitBody(b(center), esc(when(departs, l)), `<b>${s.mins(mins)}</b>`)}</p>${button(url, s.waitBtn)}${foot(s.waitFoot)}`) }
   },
   // Alguien de nivel parecido busca buddy en un destino que el buceador sigue
   buddyAlert: (name, level, center, dest, departs, url, lang) => {
     const [l, s] = L(lang)
     const who = b(name) + (level ? ' (' + esc(String(level).replace('_', ' ')) + ')' : '')
-    return { subject: s.buddySubj(name, dest), html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.buddyBody(who, b(center), esc(when(departs, l)))}</p>${button(url, s.tripBtn)}${foot(s.buddyFoot)}`) }
+    return { subject: s.buddySubj(name, dest), html: wrap(l, `${HEAD}<p>${s.buddyBody(who, b(center), esc(when(departs, l)))}</p>${button(url, s.tripBtn)}${foot(s.buddyFoot)}`) }
   },
   // Invitación al equipo de un centro (11 nov): responsable o guía. Español o inglés (el resto de idiomas, inglés)
   teamInvite: (center, role, url, lang) => {
@@ -216,13 +218,13 @@ ${button(url, r.due > 0 && !r.pay_on_site ? s.payBtn : s.viewBtn)}${foot(s.forec
       es: { s: `Te invitan al equipo de ${center} en DivingSlot`, b: `${b(center)} te invita a su equipo en DivingSlot como ${role === 'guide' ? '<b>guía</b>: verás las salidas que te asignen, el manifiesto y podrás hacer el check-in con QR' : '<b>responsable</b>: podrás gestionar salidas, reservas y cobros del centro'}.`, btn: 'Aceptar la invitación', f: 'Entra o crea tu cuenta con este mismo email. La invitación caduca en 7 días.' },
       en: { s: `You're invited to join ${center} on DivingSlot`, b: `${b(center)} invites you to its team on DivingSlot as ${role === 'guide' ? 'a <b>guide</b>: you will see the trips assigned to you, the manifest, and check divers in with a QR code' : 'a <b>manager</b>: you will manage the centre\'s trips, bookings and payments'}.`, btn: 'Accept the invitation', f: 'Log in or sign up with this same email. The invitation expires in 7 days.' },
     }[l]
-    return { subject: T.s, html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${T.b}</p>${button(url, T.btn)}${foot(T.f)}`) }
+    return { subject: T.s, html: wrap(l, `${HEAD}<p>${T.b}</p>${button(url, T.btn)}${foot(T.f)}`) }
   },
   // Plazas de última hora en un destino que el buceador sigue
   lastMinute: (center, dest, departs, free, unit, price, url, lang) => {
     const [l, s] = L(lang)
     const pr = unit < price ? s.lmDisc(`<b>${peso(unit)}</b>`, peso(price)) : s.lmPrice(peso(price))
-    return { subject: s.lmSubj(dest, free), html: wrap(l, `<h2>DivingSlot 🤿</h2><p>${s.lmBody(b(center), free, esc(when(departs, l)), pr)}</p>${button(url, s.tripBtn)}${foot(s.lmFoot)}`) }
+    return { subject: s.lmSubj(dest, free), html: wrap(l, `${HEAD}<p>${s.lmBody(b(center), free, esc(when(departs, l)), pr)}</p>${button(url, s.tripBtn)}${foot(s.lmFoot)}`) }
   },
 }
 
