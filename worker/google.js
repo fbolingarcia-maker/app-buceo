@@ -11,7 +11,7 @@
 //   Si esa cuenta no tenía el email confirmado, se borra su contraseña: Google ya ha confirmado que el email es de quien entra.
 // - Si no hay cuenta, se crea como buceador con nombre, email, foto e idioma de Google, con el email confirmado.
 import { nowIso, uuid, first, run, parseCookies } from './lib/util.js'
-import { randomToken, hmacHex, b64url } from './lib/crypto.js'
+import { randomToken, hmacHex, b64url, safeEqual } from './lib/crypto.js'
 
 const OAUTH_COOKIE = '__Host-ds_oauth'
 const APP_LANGS = ['en', 'es', 'tl', 'de', 'fr', 'it', 'nl', 'pt', 'ru', 'zh', 'ja', 'ko']
@@ -63,7 +63,7 @@ export async function googleCallback(req, env, { newSession, createDiver, notify
   // state y PKCE desde la cookie firmada
   const raw = parseCookies(req)[OAUTH_COOKIE] || ''
   const [payload, sig] = raw.split('.')
-  if (!payload || !sig || sig !== await hmacHex(env.AUTH_SECRET, 'oauth:' + payload)) return fail(origin, 'La sesión con Google ha caducado. Vuelve a intentarlo')
+  if (!payload || !sig || !safeEqual(sig, await hmacHex(env.AUTH_SECRET, 'oauth:' + payload))) return fail(origin, 'La sesión con Google ha caducado. Vuelve a intentarlo')
   let st
   try { st = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))) } catch (e) { st = null }
   if (!st || st.e < Date.now() || st.s !== url.searchParams.get('state')) return fail(origin, 'La sesión con Google ha caducado. Vuelve a intentarlo')
@@ -80,7 +80,7 @@ export async function googleCallback(req, env, { newSession, createDiver, notify
   const iss = p?.iss === 'https://accounts.google.com' || p?.iss === 'accounts.google.com'
   if (!p || !iss || p.aud !== env.GOOGLE_CLIENT_ID || !p.sub || (p.exp || 0) * 1000 < Date.now() - 60e3) return fail(origin, 'No hemos podido entrar con Google. Vuelve a intentarlo')
   const email = String(p.email || '').trim().toLowerCase()
-  if (!email || p.email_verified === false || p.email_verified === 'false') return fail(origin, 'Tu cuenta de Google no tiene un email verificado')
+  if (!email || (p.email_verified !== true && p.email_verified !== 'true')) return fail(origin, 'Tu cuenta de Google no tiene un email verificado')
   const name = String(p.name || [p.given_name, p.family_name].filter(Boolean).join(' ') || '').trim().slice(0, 120) || null
   const avatar = typeof p.picture === 'string' && /^https:\/\//.test(p.picture) ? p.picture.slice(0, 500) : null
   const locale = typeof p.locale === 'string' ? p.locale.slice(0, 20) : null

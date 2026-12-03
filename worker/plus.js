@@ -122,6 +122,9 @@ async function tripAccess(ctx, tripId) {
   return { t, staff: false }
 }
 
+// Servicios de notificaciones push de Chrome/Android, Firefox, Safari/iOS y Edge
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/
+
 export const PLUS = {
   // ── Avisos en el móvil ──
   async push_key(ctx) { return { key: (await vapidKeys(ctx.env)).pub } },
@@ -130,9 +133,16 @@ export const PLUS = {
     mfa(ctx)
     const ep = String(p_endpoint || '')
     if (!/^https:\/\/[^\s]{10,800}$/.test(ep) || !p_p256dh || !p_auth) fail('BAD_SUBSCRIPTION', 'suscripción no válida')
+    // Solo servicios de notificaciones de los navegadores (si no, DivingSlot mandaría peticiones a cualquier servidor)
+    let host = ''
+    try { host = new URL(ep).hostname } catch (e) { /* inválida */ }
+    if (!PUSH_HOSTS.test(host)) fail('BAD_SUBSCRIPTION', 'suscripción no válida')
+    await rateLimit(ctx.env, 'push:' + ctx.uid, 20, 3600)
     await run(ctx.db, `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, lang) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, lang = excluded.lang`,
     ep, ctx.uid, String(p_p256dh).slice(0, 200), String(p_auth).slice(0, 100), p_lang ? String(p_lang).slice(0, 5) : null)
+    // Como mucho 10 dispositivos por usuario: se quedan los más recientes
+    await run(ctx.db, `DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint NOT IN (SELECT endpoint FROM push_subscriptions WHERE user_id = ? ORDER BY rowid DESC LIMIT 10)`, ctx.uid, ctx.uid)
     return { ok: true }
   },
   async push_unsubscribe(ctx, { p_endpoint }) {

@@ -27,7 +27,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (u.startsWith('https://marine-api.open-meteo.com/')) { seaCalls.push(u); return new Response(JSON.stringify({ hourly: { time: hours, wave_height: hours.map(() => 1.7), swell_wave_height: hours.map(() => 0.9), wave_period: hours.map(() => 6) } })) }
   if (u.startsWith('https://api.open-meteo.com/')) return new Response(JSON.stringify({ hourly: { time: hours, wind_speed_10m: hours.map(() => 18), wind_gusts_10m: hours.map(() => 28), precipitation_probability: hours.map(() => 40) } }))
   if (u === 'https://api.paymongo.com/v1/checkout_sessions') { const id = 'cs_' + pm.size; pm.set(id, JSON.parse(opt.body)); return new Response(JSON.stringify({ data: { id, attributes: { checkout_url: 'https://checkout.paymongo.com/' + id } } })) }
-  if (u.startsWith('https://push.example.test/')) { pushes.push(u); return new Response('', { status: 201 }) }
+  if (u.startsWith('https://fcm.googleapis.com/')) { pushes.push(u); return new Response('', { status: 201 }) }
   throw new Error('fetch no simulado ' + u)
 }
 
@@ -167,7 +167,7 @@ r = await anon.rpc('push_key', {})
 ok(/^[A-Za-z0-9_-]{80,}$/.test(r.data?.key || ''), 'clave VAPID pública', r)
 const ua = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
 const b64u = (b) => Buffer.from(b).toString('base64url')
-const sub = { endpoint: 'https://push.example.test/abc1234567', p256dh: b64u(await crypto.subtle.exportKey('raw', ua.publicKey)), auth: b64u(crypto.getRandomValues(new Uint8Array(16))) }
+const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc1234567', p256dh: b64u(await crypto.subtle.exportKey('raw', ua.publicKey)), auth: b64u(crypto.getRandomValues(new Uint8Array(16))) }
 r = await B.rpc('push_subscribe', { p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_lang: 'es' })
 ok(r.data?.ok, 'B activa los avisos', r)
 const body = await encryptPayload(sub, JSON.stringify({ title: 'x' }))

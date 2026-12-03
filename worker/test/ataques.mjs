@@ -223,5 +223,39 @@ vuln(!r.error, 'web del centro con javascript:', r)
 r = await owner.rest({ table: 'centers', op: 'update', values: { website: 'https://azuldivers.example' }, filters: [['id', 'eq', 'c1']] })
 ok(!r.error, 'una web normal sí se guarda', r)
 
+section('15. Tercera ronda: cuentas, avisos push y datos de negocio')
+// Avisos push: direcciones que no son de un servicio de notificaciones y muchas suscripciones
+r = await X.rpc('push_subscribe', { p_endpoint: 'https://evil.test/recoge/peticiones/aqui', p_p256dh: 'x', p_auth: 'y' })
+vuln(!r.error, 'suscripción push a un servidor cualquiera (DivingSlot le mandaría peticiones)', r)
+let subsOk = 0
+for (let i = 0; i < 40; i++) { const x = await X.rpc('push_subscribe', { p_endpoint: 'https://fcm.googleapis.com/fcm/send/fake' + i + 'xxxxxxxxxx', p_p256dh: 'x', p_auth: 'y' }); if (!x.error) subsOk++ }
+vuln((await db.prepare('SELECT count(*) AS n FROM push_subscriptions WHERE user_id = ?').bind(uidX).first()).n > 10, 'cientos de suscripciones push por usuario', subsOk)
+// Robar una fila ajena con upsert
+const certA = (await A.rest({ table: 'certifications', op: 'insert', values: { diver_id: dA, agency: 'PADI', level: 'advanced' }, returning: true, select: 'id' })).data?.[0]?.id
+r = await X.rest({ table: 'certifications', op: 'upsert', values: { id: certA, diver_id: dX, agency: 'PADI', level: 'advanced' } })
+vuln(!r.error && (await db.prepare('SELECT diver_id FROM certifications WHERE id = ?').bind(certA).first())?.diver_id === dX, 'apropiarse de la certificación de otro con upsert', r)
+// Precios y descuentos imposibles
+r = await owner.rest({ table: 'trips', op: 'update', values: { price_php: -100 }, filters: [['id', 'eq', 't1']] }); vuln(!r.error, 'precio negativo en una salida', r)
+r = await owner.rest({ table: 'trips', op: 'update', values: { last_minute_pct: 100 }, filters: [['id', 'eq', 't1']] }); vuln(!r.error, 'descuento del 100 %', r)
+r = await owner.rest({ table: 'center_extras', op: 'insert', values: { center_id: 'c1', kind: 'other', name: 'Rebaja', price_php: -2000, active: true } }); vuln(!r.error, 'extra con precio negativo (rebaja la comisión)', r)
+// Redirección abierta al confirmar el email
+const victim = new Client()
+await victim.call('POST', '/api/auth/signup', { email: 'redir@x.test', password: 'Clave1234', redirect: 'https://evil.test/robo' })
+const link = new URL(mails.filter((m) => m.to === 'redir@x.test').pop().url)
+const resV = await victim.raw('GET', link.pathname + link.search)
+vuln(/evil\.test/.test(resV.headers.get('Location') || ''), 'el enlace de confirmación redirige a otra web', resV.headers.get('Location'))
+// El enlace del email no se puede usar dos veces
+const resV2 = await new Client().raw('GET', link.pathname + link.search)
+vuln(!/error_description/.test(resV2.headers.get('Location') || ''), 'reutilizar el enlace de confirmación', resV2.headers.get('Location'))
+// Código de verificación para cambiar la contraseña: fuerza bruta
+await A.call('POST', '/api/auth/reauthenticate')
+let accepted = false
+for (let i = 0; i < 12; i++) { const x = await A.call('POST', '/api/auth/update', { password: 'NuevaClave99', nonce: String(100000 + i) }); if (!x.error) { accepted = true; break } }
+vuln(accepted, 'adivinar el código de 6 cifras para cambiar la contraseña', accepted)
+// Tablas internas a través de tablas incrustadas
+r = await X.rest({ table: 'divers', select: 'id, users(email, password_hash)' }); vuln(!r.error && JSON.stringify(r.data).includes('pbkdf2'), 'leer hashes de contraseñas incrustando users', r)
+r = await anon.rest({ table: 'mfa_factors', select: '*' }); vuln(r.status === 200, 'leer los secretos de los dos pasos', r.status)
+r = await anon.rest({ table: 'app_config', select: '*' }); vuln(JSON.stringify(r.data || []).includes('marketplace_fee_pct'), 'ver la comisión interna sin ser admin', r.data)
+
 log(`\n${passes} bien, ${fails} mal`)
 process.exit(fails ? 1 : 0)
