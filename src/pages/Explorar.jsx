@@ -5,16 +5,28 @@ import { centerPhotoUrl } from '../lib/photos'
 import { LEVELS, levelName, levelRank, levelColor, initials, manilaDate, addDays, dayLabel, time, php } from '../lib/format'
 import { t } from '../lib/i18n'
 import { norm, distKm, kmLabel, currentPosition, ss, ssSet } from '../lib/geo'
-import { loadDestinations, suggestPlaces, inPlace, placeLabel, loadRatings, loadSiteAreas } from '../lib/places'
+import { loadDestinations, suggestPlaces, inPlace, placeLabel, loadRatings, loadSiteAreas, centerScore } from '../lib/places'
 import { useAuth } from '../lib/auth'
 import { langName } from '../lib/langs'
 import Icon from '../lib/Icon'
 import FavButton from '../lib/FavButton'
 import { useFavs } from '../lib/favs'
 import { CalendarDays, ChevronRight, MapPin, LocateFixed, X, Waves, Heart, SlidersHorizontal, Map as MapIcon, List, GraduationCap, Users } from 'lucide-react'
-import { unitPrice, GreenFinsBadge } from '../lib/extras'
+import { personPrice, GreenFinsBadge } from '../lib/extras'
+import { FREE_CANCEL_H } from '../lib/policy'
 import { Approx, MapView } from '../lib/plus'
 import { noCert, activityName } from '../lib/comunidad'
+
+const PRICE_STEPS = [2000, 3500, 5000, 7500]
+// Escritorio (≥ 1024 px): lista y mapa a la vez (#13)
+const DESK = '(min-width: 1024px)'
+function useDesk() {
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(DESK).matches)
+  useEffect(() => { const m = window.matchMedia?.(DESK); if (!m) return; const f = () => setOn(m.matches); m.addEventListener?.('change', f); return () => m.removeEventListener?.('change', f) }, [])
+  return on
+}
+// Franja de la hora de salida (Manila): mañana < 11 h, tarde 11–16 h, noche ≥ 16 h
+const slotOf = (iso) => { const h = (new Date(iso).getUTCHours() + 8) % 24; return h < 11 ? 'am' : h < 16 ? 'pm' : 'night' }
 
 const DAYS = 14
 const json = (k) => { try { return JSON.parse(ss(k)) } catch { return null } }
@@ -30,7 +42,12 @@ export default function Explorar() {
   const [onlyFav, setOnlyFav] = useState(() => ss('fav') === '1')
   const [kind, setKind] = useState(() => ss('kind') || '') // '' | 'course'
   const [buddy, setBuddy] = useState(() => ss('buddy') === '1')
+  // Filtros del análisis de usabilidad (9 dic): franja horaria, precio máximo por persona y actividad
+  const [slot, setSlot] = useState(() => ss('slot') || '') // '' | 'am' | 'pm' | 'night'
+  const [maxPrice, setMaxPrice] = useState(() => +ss('maxp') || 0)
+  const [act, setAct] = useState(() => ss('act') || '') // '' | scuba | snorkel | freedive | try_dive
   const [view, setView] = useState(() => ss('view') || 'list')
+  const desk = useDesk()
   const [panel, setPanel] = useState(false)
   const [pin, setPin] = useState(null)
   const favs = useFavs()
@@ -48,9 +65,9 @@ export default function Explorar() {
   const [geoErr, setGeoErr] = useState('')
 
   useEffect(() => {
-    ssSet('q', q); ssSet('day', day); ssSet('sort', sort); ssSet('level', level); ssSet('agency', agency); ssSet('lang', lang); ssSet('fav', onlyFav ? '1' : ''); ssSet('kind', kind); ssSet('buddy', buddy ? '1' : ''); ssSet('view', view)
+    ssSet('q', q); ssSet('day', day); ssSet('sort', sort); ssSet('level', level); ssSet('agency', agency); ssSet('lang', lang); ssSet('fav', onlyFav ? '1' : ''); ssSet('kind', kind); ssSet('buddy', buddy ? '1' : ''); ssSet('view', view); ssSet('slot', slot); ssSet('maxp', maxPrice ? String(maxPrice) : ''); ssSet('act', act)
     ssSet('place', place ? JSON.stringify(place) : ''); ssSet('here', here ? JSON.stringify(here) : '')
-  }, [q, day, sort, place, here, level, agency, lang, onlyFav, kind, buddy, view])
+  }, [q, day, sort, place, here, level, agency, lang, onlyFav, kind, buddy, view, slot, maxPrice, act])
 
   // Todas las salidas de las próximas dos semanas en una sola consulta (para quien planea el viaje con antelación)
   useEffect(() => {
@@ -92,6 +109,9 @@ export default function Explorar() {
     .filter((tr) => !onlyFav || favs.includes(tr.center_id))
     .filter((tr) => (kind === 'course' ? tr.kind === 'course' : kind === 'nocert' ? noCert(tr) || (tr.kind === 'course' && !tr.course_prereq) : true))
     .filter((tr) => !buddy || (tr.buddy_seekers || []).length > 0)
+    .filter((tr) => !slot || slotOf(tr.departs_at) === slot)
+    .filter((tr) => !maxPrice || personPrice(tr) <= maxPrice)
+    .filter((tr) => !act || (act === 'scuba' ? (tr.activity || 'scuba') === 'scuba' && tr.kind !== 'course' : tr.activity === act))
     .filter((tr) => inPlace({ destination: destOf(tr), province: tr.center_province }, place, dests))
     .filter((tr) => {
       if (!words.length) return true
@@ -101,7 +121,7 @@ export default function Explorar() {
     })
     .map((tr) => ({ ...tr, km: here && tr.center_lat != null ? distKm(here, { lat: tr.center_lat, lng: tr.center_lng }) : null })),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [trips, level, agency, lang, place, q, here, dests, onlyFav, favs, kind, buddy])
+  [trips, level, agency, lang, place, q, here, dests, onlyFav, favs, kind, buddy, slot, maxPrice, act])
 
   const perDay = {}
   for (const tr of filtered) { const d = manilaDate(new Date(tr.departs_at)); perDay[d] = (perDay[d] || 0) + 1 }
@@ -117,7 +137,7 @@ export default function Explorar() {
     g.trips.sort((a, b) => a.departs_at.localeCompare(b.departs_at))
     g.seats = g.trips.reduce((n, x) => n + Math.max(0, x.available_seats), 0)
     g.booked = g.trips.reduce((n, x) => n + (x.booked_seats || 0), 0)
-    g.min = Math.min(...g.trips.map((x) => unitPrice(x)))
+    g.min = Math.min(...g.trips.map((x) => personPrice(x)))
     g.lastMin = g.trips.some((x) => x.last_minute_pct > 0 && x.available_seats > 0)
     g.buddies = g.trips.reduce((n, x) => n + (x.buddy_seekers || []).length, 0)
     return g
@@ -149,7 +169,7 @@ export default function Explorar() {
   const agencyOpts = [...new Set((trips || []).flatMap((tr) => (tr.center_agencies || []).map((a) => a.toUpperCase())))].sort()
   const langOpts = [...new Set((trips || []).flatMap((tr) => [...(tr.center_languages || []), ...(tr.center_course_languages || [])]))]
 
-  const nFilters = [level !== 'all', agency, lang, sort !== 'time', buddy, kind].filter(Boolean).length
+  const nFilters = [level !== 'all', agency, lang, sort !== 'time', buddy, kind, slot, maxPrice, act].filter(Boolean).length
   const pickPlace = (p) => { setPlace(p); setQ(''); setFocus(false); if (sort === 'near') setSort('time') }
 
   return (
@@ -205,7 +225,7 @@ export default function Explorar() {
         <button type="button" className={'filter-btn' + (panel || nFilters ? ' on' : '')} aria-expanded={panel} onClick={() => setPanel(!panel)}>
           <Icon icon={SlidersHorizontal} size={16} />{t('Filtros')}{nFilters > 0 && <span className="badge">{nFilters}</span>}
         </button>
-        <button type="button" className="filter-btn" onClick={() => { setView(view === 'map' ? 'list' : 'map'); setPin(null) }} aria-pressed={view === 'map'}><Icon icon={view === 'map' ? List : MapIcon} size={16} />{view === 'map' ? t('Lista') : t('Mapa')}</button>
+        {!desk && <button type="button" className="filter-btn" onClick={() => { setView(view === 'map' ? 'list' : 'map'); setPin(null) }} aria-pressed={view === 'map'}><Icon icon={view === 'map' ? List : MapIcon} size={16} />{view === 'map' ? t('Lista') : t('Mapa')}</button>}
         {(favs.length > 0 || onlyFav) && (
           <button type="button" className={onlyFav ? 'filter-btn on' : 'filter-btn'} aria-pressed={onlyFav} onClick={() => setOnlyFav(!onlyFav)}>
             <Icon icon={Heart} size={16} fill={onlyFav ? 'currentColor' : 'none'} />{t('Mis centros')}
@@ -238,6 +258,28 @@ export default function Explorar() {
               <option value="">{t('Cualquier idioma')}</option>
               {langOpts.map((l) => <option key={l} value={l}>{langName(l)}</option>)}
             </select></div>}
+          <div className="field" role="group" aria-labelledby="f-slot-l"><span className="label" id="f-slot-l">{t('Hora de salida')}</span>
+            <div className="seg" style={{ marginBottom: 0 }}>
+              {[['', 'Cualquiera'], ['am', 'Por la mañana'], ['pm', 'Por la tarde'], ['night', 'Por la noche']].map(([k, n]) => (
+                <button key={k} type="button" className={slot === k ? 'on' : ''} aria-pressed={slot === k} onClick={() => setSlot(k)}>{t(n)}</button>
+              ))}
+            </div>
+            <span className="small muted hint">{t('Mañana: antes de las 11 · Tarde: de 11 a 16 · Noche: desde las 16 (hora de Manila)')}</span></div>
+          <div className="grid2">
+            <div className="field"><label htmlFor="f-price">{t('Precio máximo por persona')}</label>
+              <select id="f-price" value={maxPrice} onChange={(e) => setMaxPrice(+e.target.value)}>
+                <option value={0}>{t('Cualquier precio')}</option>
+                {PRICE_STEPS.map((p) => <option key={p} value={p}>{t('Hasta {precio}', { precio: php(p) })}</option>)}
+              </select></div>
+            <div className="field"><label htmlFor="f-act">{t('Actividad')}</label>
+              <select id="f-act" value={act} onChange={(e) => setAct(e.target.value)}>
+                <option value="">{t('Todas')}</option>
+                <option value="scuba">{t('Buceo')}</option>
+                <option value="try_dive">{t('Bautismo')}</option>
+                <option value="snorkel">{t('Esnórquel')}</option>
+                <option value="freedive">{t('Apnea')}</option>
+              </select></div>
+          </div>
           <div className="field"><label htmlFor="f-sort">{t('Ordenar')}</label>
             <select id="f-sort" value={sort} onChange={(e) => setSort(e.target.value)}>
               <option value="time">{t('Ordenar: hora')}</option>
@@ -250,7 +292,7 @@ export default function Explorar() {
             <button type="button" className={kind === 'nocert' ? 'on' : ''} aria-pressed={kind === 'nocert'} onClick={() => setKind(kind === 'nocert' ? '' : 'nocert')}><Icon icon={Waves} size={16} /> {t('Sin certificación')}</button>
           </div>
           <div className="row between" style={{ gap: 8 }}>
-            <button type="button" className="btn small ghost" onClick={() => { setLevel('all'); setAgency(''); setLang(''); setSort('time'); setBuddy(false); setKind('') }}>{t('Quitar filtros')}</button>
+            <button type="button" className="btn small ghost" onClick={() => { setLevel('all'); setAgency(''); setLang(''); setSort('time'); setBuddy(false); setKind(''); setSlot(''); setMaxPrice(0); setAct('') }}>{t('Quitar filtros')}</button>
             <button type="button" className="btn small" onClick={() => setPanel(false)}>{t('Ver {n} salidas', { n: shown.length })}</button>
           </div>
         </div>
@@ -278,21 +320,22 @@ export default function Explorar() {
                 {t('Ver el {dia} ({n})', { dia: dayLabel(nextDay, { weekday: 'long', day: 'numeric' }), n: perDay[nextDay] })}
               </button>
             )}
-            {(place || q || level !== 'all' || agency || lang || onlyFav || kind || buddy) && <button className="btn small ghost" onClick={() => { setQ(''); setPlace(null); setLevel('all'); setAgency(''); setLang(''); setOnlyFav(false); setKind(''); setBuddy(false) }}>{t('Quitar filtros')}</button>}
+            {(place || q || level !== 'all' || agency || lang || onlyFav || kind || buddy || slot || maxPrice || act) && <button className="btn small ghost" onClick={() => { setQ(''); setPlace(null); setLevel('all'); setAgency(''); setLang(''); setOnlyFav(false); setKind(''); setBuddy(false); setSlot(''); setMaxPrice(0); setAct('') }}>{t('Quitar filtros')}</button>}
           </div>
         </div>
       )}
       {groups.length > 0 && (
         <p className="small muted" style={{ margin: '4px 0 8px' }}>
-          {groups.length === 1 ? t('1 centro con salidas') : t('{n} centros con salidas', { n: groups.length })} · {shown.length === 1 ? t('1 salida') : t('{n} salidas', { n: shown.length })}
+          {groups.length === 1 ? t('1 centro con salidas') : t('{n} centros con salidas', { n: groups.length })} · {shown.length === 1 ? t('1 salida') : t('{n} salidas', { n: shown.length })} · {t('precio por persona con tasas')}
+          <br /><span className="ok-ink">{t('Cancelación gratis hasta {n} h antes de la salida', { n: FREE_CANCEL_H })}</span>
         </p>
       )}
-      {view === 'map' && groups.length > 0 && (
+      {!desk && view === 'map' && groups.length > 0 && (
         <MapView points={groups.map((g) => ({ id: g.id, lat: g.lat, lng: g.lng, label: g.name, badge: php(g.min) }))} selected={pin}
           onPick={(id) => { setPin(id === pin ? null : id) }} />
       )}
-      {(view === 'map' && pin ? groups.filter((g) => g.id === pin) : groups).map((g) => (
-        <section key={g.id} id={'c-' + g.id} className="card centre-card" aria-label={g.name}>
+      {(() => { const cards = (!desk && view === 'map' && pin ? groups.filter((g) => g.id === pin) : groups).map((g) => (
+        <section key={g.id} id={'c-' + g.id} className={'card centre-card' + (desk && pin === g.id ? ' picked' : '')} aria-label={g.name}>
           <div className="centre-top">
           <Link to={'/c/' + g.id} className="centre-head">
             <span className="centre-avatar" aria-hidden="true">{g.photo ? <img src={centerPhotoUrl(g.id, g.photo)} alt="" loading="lazy" /> : initials(g.name)}</span>
@@ -300,7 +343,7 @@ export default function Explorar() {
               <b className="centre-name">{g.name}</b>
               <span className="small muted centre-meta">
                 {g.dest}{g.km != null ? ' · ' + kmLabel(g.km) : ''}
-                {g.reviews > 0 ? <> · <span className="rating">{g.rating}</span> <span className="muted">({g.reviews})</span></> : ratings[g.id] && <> · <span className="rating">{ratings[g.id].rating}</span></>}
+                {(() => { const sc = centerScore(g.rating, g.reviews, ratings[g.id]); return sc && <> · <span className="rating" aria-label={t('{r} de 5, {n} valoraciones', { r: sc.rating, n: sc.count })}>{sc.rating}</span> <span className="muted">({sc.count})</span></> })()}
                 {g.agencies.length > 0 && <> · <span className="agency-text">{[...new Set(g.agencies.map((a) => a.toUpperCase()))].join(' · ')}</span></>}
               </span>
               {(g.gf || g.lastMin || g.buddies > 0) && <span className="row wrap" style={{ gap: 4, marginTop: 4 }}>{g.lastMin && <span className="pill lastmin small">{t('Última hora')}</span>}{g.buddies > 0 && <span className="pill ok small"><Icon icon={Users} size={12} /> {g.buddies === 1 ? t('1 busca buddy') : t('{n} buscan buddy', { n: g.buddies })}</span>}<GreenFinsBadge level={g.gf} verified={g.gfv} small /></span>}
@@ -330,7 +373,17 @@ export default function Explorar() {
             })}
           </div>
         </section>
-      ))}
+      ))
+      if (!desk || !groups.length) return cards
+      return (
+        <div className="explore-split">
+          <div className="explore-list">{cards}</div>
+          <div className="explore-map">
+            <MapView height={560} points={groups.map((g) => ({ id: g.id, lat: g.lat, lng: g.lng, label: g.name, badge: php(g.min) }))} selected={pin}
+              onPick={(id) => { setPin(id === pin ? null : id); if (id !== pin) document.getElementById('c-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }} />
+          </div>
+        </div>
+      ) })()}
       {trips && <p className="small muted center" style={{ marginTop: 16 }}>{t('¿Tu centro no aparece?')} <Link to="/centros">{t('Ver el directorio de centros')}</Link></p>}
     </>
   )

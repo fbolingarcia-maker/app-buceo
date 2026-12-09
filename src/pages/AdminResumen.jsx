@@ -143,6 +143,14 @@ function CommissionVat() {
     setS({ ...s, pct: data.pct })
     setMsg({ ok: true, text: data.pct ? t('IVA activado: las reservas nuevas llevan el 12 % sobre la comisión.') : t('IVA desactivado para las reservas nuevas.') })
   }
+  async function setPayout(day) {
+    setBusy(true); setMsg(null)
+    const { data, error } = await supabase.rpc('admin_set_payout_day', { p_day: day })
+    setBusy(false)
+    if (error) return setMsg({ ok: false, text: errMsg(error) })
+    setS({ ...s, payout_day: data.payout_day })
+    setMsg({ ok: true, text: data.payout_day ? t('Día de transferencia: el {d} de cada mes.', { d: data.payout_day }) : t('Día de transferencia sin fijar.') })
+  }
   return (
     <div className="card" style={{ marginTop: 10 }}>
       <div className="row between wrap" style={{ gap: 8 }}>
@@ -150,6 +158,14 @@ function CommissionVat() {
         <button type="button" className="btn small ghost" disabled={busy} onClick={toggle}>{on ? t('Desactivar IVA') : t('Activar 12 % de IVA')}</button>
       </div>
       <span className="small muted">{t('Actívalo solo cuando DivingSlot esté dado de alta en el IVA. Se aplica a las reservas nuevas y se descuenta del pago online junto con la comisión.')}</span>
+      <div className="row wrap" style={{ gap: 8, alignItems: 'center', marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+        <label className="small" htmlFor="adm-payout"><b>{t('Día de transferencia a los centros')}</b></label>
+        <select id="adm-payout" style={{ width: 'auto' }} value={s.payout_day || 0} disabled={busy} onChange={(e) => setPayout(+e.target.value)}>
+          <option value={0}>{t('Sin fijar')}</option>
+          {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{t('Día {d} de cada mes', { d })}</option>)}
+        </select>
+      </div>
+      <span className="small muted">{t('Los centros lo ven en Informes → Contabilidad: lo cobrado en la app de las salidas de un mes, menos la comisión, se transfiere ese día del mes siguiente.')}</span>
       {msg && <div className={msg.ok ? 'msg ok' : 'msg err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</div>}
     </div>
   )

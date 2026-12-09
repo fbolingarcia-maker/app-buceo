@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import DateEcho from '../lib/DateEcho'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Link, go } from '../lib/router'
@@ -195,7 +196,7 @@ export default function Inmersion({ id }) {
               </select>
             </div>
             <div className="field"><label htmlFor="inmersion-2">{t('Nombre')}</label><input id="inmersion-2" value={f.site_name || ''} onChange={set('site_name')} placeholder={t('p. ej. Napaling')} required /></div>
-            <div className="field"><label htmlFor="inmersion-3">{t('Fecha')}</label><input id="inmersion-3" type="date" required value={f.dive_date} onChange={set('dive_date')} /></div>
+            <div className="field"><label htmlFor="inmersion-3">{t('Fecha')}</label><input id="inmersion-3" type="date" required value={f.dive_date} onChange={set('dive_date')} /><DateEcho date={f.dive_date} /></div>
             <div className="field"><label htmlFor="inmersion-4">{t('Hora de entrada')}</label><input id="inmersion-4" type="time" value={f.entry_time || ''} onChange={set('entry_time')} /></div>
           </div>
         </div>

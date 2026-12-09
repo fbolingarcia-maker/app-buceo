@@ -3,7 +3,7 @@ import { supabase, errMsg } from '../lib/supabase'
 import { Link } from '../lib/router'
 import { t } from '../lib/i18n'
 import { levelName, time, dayLabel, manilaDate } from '../lib/format'
-import { loadRatings } from '../lib/places'
+import { loadRatings, centerScore } from '../lib/places'
 import { Flags, langName } from '../lib/langs'
 import { Agencies } from '../lib/agencies'
 import { GreenFinsBadge, EcoList, LastMinuteTag, PriceTag } from '../lib/extras'
@@ -21,6 +21,7 @@ export default function CentroInfo({ id }) {
   const [c, setC] = useState(null)
   const [trips, setTrips] = useState([])
   const [rating, setRating] = useState(null)
+  const [rev, setRev] = useState(null)
   const [error, setError] = useState('')
   const [allDays, setAllDays] = useState(false)
 
@@ -30,6 +31,7 @@ export default function CentroInfo({ id }) {
     supabase.from('published_trips').select('*').eq('center_id', id).gte('departs_at', new Date().toISOString()).order('departs_at').limit(60)
       .then(({ data }) => setTrips(data || []))
     loadRatings().then((r) => setRating(r[id] || null))
+    supabase.rpc('center_reviews', { p_center: id, p_limit: 1 }).then(({ data }) => setRev(data || null))
   }, [id])
 
   if (c === null) return <p className="muted">{error || t('Cargando…')}</p>
@@ -48,7 +50,7 @@ export default function CentroInfo({ id }) {
       <h1 style={{ marginTop: 8, marginBottom: 4 }}>{c.name}</h1>
       <div className="row wrap" style={{ gap: 8, marginBottom: 12 }}>
         {dest && <Link to={'/d/' + encodeURIComponent(dest)} className="small"><Icon icon={MapPin} size={14} /> {[c.locality !== dest ? c.locality : null, dest, c.province].filter(Boolean).join(', ')}</Link>}
-        {rating && <span className="pill ok">★ {rating.rating} · {rating.reviews === 1 ? t('1 valoración') : t('{n} valoraciones', { n: rating.reviews })}</span>}
+        {(() => { const sc = centerScore(rev?.avg, rev?.count, rating); return sc && <span className="pill ok" title={t('Junta {r} reseñas de reservas y {l} valoraciones de inmersiones en la bitácora', { r: sc.reviews, l: sc.logs })}>★ {sc.rating} · {sc.count === 1 ? t('1 valoración') : t('{n} valoraciones', { n: sc.count })}</span> })()}
         {c.listing_status === 'socio' ? <span className="pill ok">{t('Reserva en la app')}</span> : <span className="pill">{t('Próximamente')}</span>}
         <GreenFinsBadge level={c.green_fins} verified={c.green_fins_verified} />
         {c.verification_status === 'verified' && c.listing_status === 'socio' && <span className="pill ok" title={t('DivingSlot ha comprobado los permisos y la identidad de este centro')}><Icon icon={ShieldCheck} size={14} /> {t('Centro verificado')}</span>}
@@ -99,7 +101,7 @@ export default function CentroInfo({ id }) {
                   <small className="ellipsis">{t('{n} inmersiones', { n: tr.num_dives })} · {t('Mín. {nivel}', { nivel: levelName(tr.min_level) })}</small>
                 </span>
                 <span style={{ textAlign: 'right' }}>
-                  <span><LastMinuteTag trip={tr} /> <PriceTag trip={tr} /></span>
+                  <span><LastMinuteTag trip={tr} /> <PriceTag trip={tr} withFees /></span>
                   <small className={tr.available_seats > 0 ? (tr.available_seats === 1 ? 'last' : '') : 'full'}>{tr.available_seats > 0 ? (tr.available_seats === 1 ? t('Última plaza') : t('{n} plazas', { n: tr.available_seats })) : t('Completa')}</small>
                 </span>
                 <ChevronRight size={18} />
@@ -110,6 +112,7 @@ export default function CentroInfo({ id }) {
       ))}
       {!allDays && byDay.length > 3 && <button type="button" className="btn ghost block" onClick={() => setAllDays(true)}>{t('Ver más días ({n})', { n: byDay.length - 3 })}</button>}
       <h2>{t('Reseñas')}</h2>
+      {(() => { const sc = centerScore(rev?.avg, rev?.count, rating); return sc && sc.logs > 0 && sc.reviews > 0 && <p className="small muted" style={{ marginTop: -4 }}>{t('La nota del centro ({r}) junta estas reseñas y {l} valoraciones de inmersiones en la bitácora.', { r: sc.rating, l: sc.logs })}</p> })()}
       <div className="card"><CenterReviews centerId={id} limit={10} />{' '}<ReviewsEmpty centerId={id} /></div>
       <CenterGuideRatings centerId={id} />
     </>

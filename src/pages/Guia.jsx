@@ -39,12 +39,13 @@ export default function Guia() {
               {tr.kind === 'course' ? tr.course_name || t('Curso') : tr.activity && tr.activity !== 'scuba' ? activityName(tr.activity) : t('{n} inmersiones', { n: tr.num_dives }) + ' · ' + t('mín. {nivel}', { nivel: levelName(tr.min_level) })}
               {tr.sites.length > 0 && ' · ' + tr.sites.join(', ')}
             </div>
-            <div className="small" style={{ marginTop: 4 }}>{t('Guías')}: {tr.guides.join(', ') || t('sin asignar')} · {t('A bordo {a} de {n}', { a: aboard, n: seats })}</div>
+            <div className="small" style={{ marginTop: 4 }}>{t('Guías')}: {tr.guides.join(', ') || t('sin asignar')} · {t('A bordo {a} de {n}', { a: aboard, n: seats })}
+              {tr.bookings.some((b) => b.my_group) && <> · <b>{t('Tu grupo: {n}', { n: tr.bookings.filter((b) => b.my_group).reduce((n, b) => n + b.seats, 0) })}</b></>}</div>
             <ul className="team-list" style={{ marginTop: 8 }}>
-              {tr.bookings.map((b) => (
-                <li key={b.id}>
+              {[...tr.bookings].sort((a, b) => (b.my_group ? 1 : 0) - (a.my_group ? 1 : 0)).map((b) => (
+                <li key={b.id} className={b.my_group ? 'my-group' : undefined}>
                   <div className="row between wrap" style={{ gap: 6 }}>
-                    <b>{b.full_name || t('Sin nombre')}{b.seats > 1 ? ' ×' + b.seats : ''}</b>
+                    <b>{b.full_name || t('Sin nombre')}{b.seats > 1 ? ' ×' + b.seats : ''}{b.my_group && <span className="pill ok small" style={{ marginLeft: 6 }}>{t('Tu grupo')}</span>}</b>
                     {b.checked_in_at ? <span className="pill ok"><Icon icon={Check} size={14} /> {t('A bordo')}</span> : <span className="pill">{t('Sin check-in')}</span>}
                   </div>
                   <div className="small muted">

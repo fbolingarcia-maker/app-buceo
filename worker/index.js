@@ -10,13 +10,13 @@
 //   GET  /api/sea?trip=<id> (previsión de viento y olas y visibilidad de la bitácora)      → sea.js
 //   GET  /api/health[?check=1] (estado y, con check=1, qué falta configurar)             → health.js
 import { json, errorResponse, fail, sessionCookie } from './lib/util.js'
-import { loadCtx, handleAuth, rateLimit } from './auth.js'
+import { loadCtx, handleAuth, rateLimit, handleAppleCallback } from './auth.js'
 import { handleRest } from './rest.js'
 import { handleRpc } from './rpc.js'
 import { handleStorage } from './storage.js'
 import { crearPago, paymongoWebhook } from './payments.js'
 import { cleanup, balanceReminders, paperworkReminders, insuranceReminders, expireUnpaidWithMoney, updateFx } from './cron.js'
-import { processAllWaitlists } from './plus.js'
+import { processAllWaitlists, handleProof } from './plus.js'
 import { RPC } from './rpc.js'
 import { handleSea } from './sea.js'
 import { handleImport } from './import.js'
@@ -27,6 +27,7 @@ import { handleWidget } from './comunidad.js'
 import { backupD1, BACKUP_CRON } from './backup.js'
 import { purgeChats } from './chat.js'
 import { purgeMedical } from './medical.js'
+import { purgeWaivers } from './waiver.js'
 import { expireRebookChoices } from './rebook.js'
 import { handleCenterPhoto } from './photos.js'
 
@@ -52,7 +53,10 @@ export async function handleApi(req, env, ectx) {
     if (path === 'hit' && req.method === 'POST') return await handleHit(req, env, url)
     if (path === 'notify' && req.method === 'POST') return await handleNotify(req, env)
     if (path === 'sea' && req.method === 'GET') return await handleSea(req, env, url, ectx)
+    if (path === 'proof' && req.method === 'GET') return await handleProof(env)
     if (path.startsWith('center-photo/') && req.method === 'GET') return await handleCenterPhoto(env, path.slice(13))
+    // Vuelta de «Sign in with Apple»: llega como formulario desde appleid.apple.com (apple.js comprueba state, nonce y cookie)
+    if (path === 'auth/callback/apple' && req.method === 'POST') return await handleAppleCallback(req, env, ectx)
     if (!csrfOk(req, url)) return json({ error: { message: 'FORBIDDEN: origen no permitido', code: 'CSRF' } }, 403)
     if (!env.DB) fail('NOT_CONFIGURED', 'falta la base de datos D1', 503)
     const ctx = await loadCtx(req, env)
@@ -125,6 +129,7 @@ export default {
     ectx.waitUntil(cleanup(env).catch(onFail('limpieza')))
     ectx.waitUntil(purgeChats(env).catch(onFail('borrado de mensajes antiguos')))
     ectx.waitUntil(purgeMedical(env).catch(onFail('borrado de cuestionarios médicos caducados')))
+    ectx.waitUntil(purgeWaivers(env).catch(onFail('borrado de descargos de más de 4 años')))
     ectx.waitUntil(pruneVisits(env).catch(onFail('visitas')))
     ectx.waitUntil(dailyDigest(env).catch(onFail('resumen diario')))
     ectx.waitUntil(balanceReminders(env, env.APP_ORIGIN || 'https://divingslot.com').catch(onFail('recordatorios de pago')))

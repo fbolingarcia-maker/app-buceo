@@ -3,7 +3,7 @@
 // avisos en el móvil (Web Push), buddies que se buscan y tarjeta de certificación con foto.
 // Se suman a las RPC de rpc.js (handleRpc). `rpc` = el mapa completo de RPC, para reutilizar book_trip.
 import { HOLDS, APP_AVAILABLE, CERT_LEVELS } from './schema.js'
-import { fail, nowIso, uuid, all, first, run, changes } from './lib/util.js'
+import { fail, nowIso, uuid, all, first, run, changes, json } from './lib/util.js'
 import { sendEmail, TEMPLATES } from './email.js'
 import { notifyDiver, notifyCentreStaff, vapidKeys } from './push.js'
 import { signedObjectUrl } from './storage.js'
@@ -327,4 +327,16 @@ export async function packDiscount(db, centerId, diverId, tripId, departsAt) {
     if (n + 1 >= p.trips) best = Math.max(best, p.discount_pct)
   }
   return best
+}
+
+// Web comercial (landing): valoraciones reales de buceadores con reserva (GET /api/proof). Sin centros de demostración.
+// La landing solo muestra la sección con 3 o más reseñas; las 3 últimas con comentario, sea cual sea su nota.
+export async function handleProof(env) {
+  const s = await first(env.DB, `SELECT round(avg(r.rating), 1) AS avg, count(*) AS n FROM center_reviews r JOIN centers c ON c.id = r.center_id
+    WHERE c.name NOT LIKE 'Demo%'`).catch(() => null)
+  const n = s?.n || 0
+  const latest = n >= 3 ? await all(env.DB, `SELECT r.author, r.rating, r.body, r.created_at, c.name AS centre, c.destination FROM center_reviews r
+    JOIN centers c ON c.id = r.center_id WHERE c.name NOT LIKE 'Demo%' AND r.body IS NOT NULL AND length(trim(r.body)) >= 20
+    ORDER BY r.created_at DESC LIMIT 3`) : []
+  return json({ count: n, avg: n ? s.avg : null, latest: latest.map((r) => ({ ...r, body: String(r.body).slice(0, 280) })) }, 200, { 'Cache-Control': 'public, max-age=3600' })
 }

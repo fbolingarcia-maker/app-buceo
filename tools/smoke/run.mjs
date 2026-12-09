@@ -2,8 +2,8 @@ import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs'
 const plan = {
   anon: ['/', '/centros', '/c/4ec918c7-1b17-477e-acb7-2c33276224ac', '/d/Panglao', '/puntos', '/avistamientos', '/salida/t1-1', '/login', '/reservas', '/admin'],
   diver: ['/', '/salida/t1-1', '/salida/t2-1', '/reservas', '/valorar/t1-1', '/mensajes/bk1', '/perfil', '/bitacora', '/bitacora/importar', '/login', '/admin'],
-  center: ['/', '/perfil', '/centro', '/centro/agenda', '/centro/salidas', '/centro/nueva', '/centro/ajustes', '/centro/informes', '/centro/verificacion', '/c/4ec918c7-1b17-477e-acb7-2c33276224ac', '/guia'],
-  centerv: ['/centro', '/centro/mensajes', '/centro/mensajes/bk1', '/perfil', '/centro/agenda', '/centro/salidas', '/centro/verificacion'],
+  center: ['/', '/perfil', '/centro', '/centro/agenda', '/centro/salidas', '/centro/nueva', '/centro/ajustes', '/centro/ajustes?ver=reservas', '/centro/ajustes?ver=equipo', '/centro/ajustes?ver=canal', '/centro/informes', '/centro/informes?ver=contabilidad', '/centro/verificacion', '/c/4ec918c7-1b17-477e-acb7-2c33276224ac', '/guia'],
+  centerv: ['/centro', '/centro/mensajes', '/centro/mensajes/bk1', '/perfil', '/centro/agenda', '/centro/informes?ver=contabilidad', '/centro/salidas', '/centro/verificacion'],
   centerr: ['/centro/verificacion', '/centro'],
   admin: ['/', '/avistamientos', '/admin', '/admin/centers', '/admin/users', '/admin/admins', '/admin/log', '/perfil', '/centro'],
   admind: ['/', '/perfil', '/reservas', '/admin'],

@@ -156,7 +156,11 @@ function AuditLog() {
   const text = (a) => a.action === 'center_status'
     ? t('{name}: {from} → {to}', { name: a.detail?.name || '', from: t(VSTATUS[a.detail?.from]?.[1] || a.detail?.from || ''), to: t(VSTATUS[a.detail?.to]?.[1] || a.detail?.to || '') })
     : a.action === 'admin_grant' ? t('Acceso de administrador para {email}', { email: a.detail?.email || '' })
-      : t('Acceso de administrador retirado a {email}', { email: a.detail?.email || '' })
+      : a.action === 'admin_revoke' ? t('Acceso de administrador retirado a {email}', { email: a.detail?.email || '' })
+        : a.action === 'commission_vat' ? t('IVA de la comisión: {pct} %', { pct: a.detail?.pct ?? 0 })
+          : a.action === 'payout_day' ? (a.detail?.day ? t('Día de transferencia a los centros: {d}', { d: a.detail.day }) : t('Día de transferencia sin fijar.'))
+            : a.action === 'green_fins' ? (a.detail?.verified ? t('Green Fins verificado') : t('Green Fins sin verificar'))
+              : a.action
   return (
     <>
       <h2 style={{ marginTop: 0 }}>{t('Cambios recientes')}</h2>

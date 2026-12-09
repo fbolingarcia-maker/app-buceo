@@ -21,5 +21,6 @@ import rebook from './en/rebook'
 import ux23 from './en/ux23'
 import medical from './en/medical'
 import centroUx from './en/centroUx'
+import ux9dic from './en/ux9dic'
 
-export default { ...core, ...cuenta, ...buceador, ...centro, ...verificacion, ...ux, ...seguridad, ...mfa, ...diseno, ...buddy, ...perfil, ...mejoras, ...mejoras2, ...plus, ...reserva10, ...comunidad, ...chat, ...guides, ...rebook, ...ux23, ...medical, ...centroUx }
+export default { ...core, ...cuenta, ...buceador, ...centro, ...verificacion, ...ux, ...seguridad, ...mfa, ...diseno, ...buddy, ...perfil, ...mejoras, ...mejoras2, ...plus, ...reserva10, ...comunidad, ...chat, ...guides, ...rebook, ...ux23, ...medical, ...centroUx, ...ux9dic }

@@ -11,12 +11,15 @@ import { ArrowLeft, Check, MapPin, MessageCircle, Waves, Users, GraduationCap, C
 import { BuddyChip, BuddyBreakdown } from '../lib/buddy'
 import { medicalValid, medicalUntil, medicalLabel, daysSinceDive } from '../lib/medical'
 import { MedicalForm } from '../lib/medicalForm'
-import { viaFor, unitPrice, PriceTag, LastMinuteTag, extrasTotal, extraKind, extraName, extraDesc, GreenFinsBadge, SeaCard, DanCard, hasInsurance } from '../lib/extras'
+import { viaFor, unitPrice, personPrice, PriceTag, LastMinuteTag, extrasTotal, extraKind, extraName, extraDesc, GreenFinsBadge, SeaCard, DanCard, hasInsurance } from '../lib/extras'
 import { PayBox, holdEnd } from '../lib/pay'
 import { TripChat, CenterReviews, expName, Approx } from '../lib/plus'
 import { noCert, noMedical, activityName, Sightings, FollowButton } from '../lib/comunidad'
 import { centerPhotoUrl } from '../lib/photos'
 import { time, dayLabel, manilaDate } from '../lib/format'
+import { CancelPolicy, cancelShort } from '../lib/policy'
+import { WaiverSign } from '../lib/waiver'
+import { loadRatings, centerScore } from '../lib/places'
 
 const DRAFT = 'ds_book_draft'
 const toProfile = (back) => { try { sessionStorage.setItem('afterCert', back) } catch (e) { /* sin almacenamiento */ } }
@@ -29,10 +32,10 @@ function QuienVa({ tripId, loggedIn }) {
     supabase.rpc('trip_divers', { p_trip: tripId }).then(({ data }) => setData(data || { divers: [], others: 0 }))
   }, [tripId, loggedIn])
   if (!data) return null
-  const total = data.divers.reduce((n, d) => n + d.seats, 0) + data.others
+  const total = (data.divers || []).reduce((n, d) => n + (d.seats || 1), 0) + (data.others || 0)
   return (
-    <details className="fold" open={total < 5}>
-      <summary><h2 style={{ display: 'inline' }}>{t('¿Quién va?')} {total > 0 && <span className="muted small" style={{ fontWeight: 400 }}>· {total === 1 ? t('1 plaza reservada') : t('{n} plazas reservadas', { n: total })}</span>}</h2></summary>
+    <details className="fold">
+      <summary><h2 style={{ display: 'inline' }}>{t('¿Quién va?')} <span className="muted small" style={{ fontWeight: 400 }}>· {total === 0 ? t('aún nadie: puedes ser el primero') : total === 1 ? t('1 plaza reservada') : t('{n} plazas reservadas', { n: total })}</span></h2></summary>
       {total === 0 && <div className="card muted">{t('Aún no ha reservado nadie. Puedes ser el primero.')}</div>}
       {data.divers.map((d, i) => (
         <div key={i} className="card diver">
@@ -97,6 +100,7 @@ export default function Salida({ id }) {
   const [mine, setMine] = useState(null) // reserva activa propia en esta salida (para el chat)
   const [wait, setWait] = useState(null) // { position } si está en la lista de espera
   const [pack, setPack] = useState(null)
+  const [logRating, setLogRating] = useState(null)
   const openChat = /[?&]chat=1/.test(window.location.hash)
   const [mode, setMode] = useState('demo')
   const [, tick] = useState(0)
@@ -137,6 +141,7 @@ export default function Salida({ id }) {
     supabase.rpc('my_waitlist').then(({ data }) => { const w = (data || []).find((x) => x.trip_id === id); setWait(w || null) })
   }, [diver, id, booked])
   useEffect(() => { supabase.rpc('pack_preview', { p_trip: id }).then(({ data }) => setPack(data || null)) }, [id, session])
+  useEffect(() => { if (trip?.center_id) loadRatings().then((r) => setLogRating(r[trip.center_id] || null)) }, [trip?.center_id])
 
   // Barra fija de reserva mientras la sección «Reservar» no está a la vista
   const [ctaVisible, setCtaVisible] = useState(false)
@@ -201,12 +206,13 @@ export default function Salida({ id }) {
   }
 
   return (
-    <>
+    <div className="trip-layout">
+      <div className="trip-main">
       <Link to="/" className="small"><Icon icon={ArrowLeft} size={16} /> {t('Salidas')}</Link>
       {center?.photo_v > 0 && <img className="hero-photo" src={centerPhotoUrl(trip.center_id, center.photo_v)} alt={t('Foto de {name}', { name: trip.center_name })} style={{ marginTop: 10 }} />}
       <h1 style={{ marginTop: 8 }}>{trip.center_name}</h1>
       {trip.available_seats > 0 && !isCenter && (
-        <p className="muted small" style={{ margin: '0 0 12px' }}>{t('{n} plazas', { n: trip.available_seats })} · <PriceTag trip={trip} />{fees > 0 && <> + {php(fees)} {t('de tasas')}</>} <LastMinuteTag trip={trip} /></p>
+        <p className="muted small" style={{ margin: '0 0 12px' }}>{t('{n} plazas', { n: trip.available_seats })} · <PriceTag trip={trip} withFees /> {t('por persona')}{fees > 0 && <> · {t('tasas incluidas')}</>} <LastMinuteTag trip={trip} /></p>
       )}
       {/* Lo que impide reservar se dice arriba, no solo junto al botón de pago del final */}
       {session && diver && !isCenter && !booked && trip.available_seats > 0 && (!levelOk || !medical) && (
@@ -216,17 +222,15 @@ export default function Salida({ id }) {
         </div>
       )}
       <div className="card stack facts">
-        <div className="row between"><span className="muted">{t('Salida')}</span><b>{dateTime(trip.departs_at)}</b></div>
-        {trip.boat_name && <div className="row between"><span className="muted">{t('Barco')}</span><span>{trip.boat_name}</span></div>}
+        <div className="row between"><span className="muted">{t('Salida')}</span><span style={{ textAlign: 'right' }}><b>{dateTime(trip.departs_at)}</b>{trip.boat_name && <><br /><span className="small muted">{t('Barco')}: {trip.boat_name}</span></>}</span></div>
         {noCert(trip) && <div className="row between"><span className="muted">{t('Actividad')}</span><span className="pill act">{activityName(trip.activity)} · {t('sin certificación')}</span></div>}
         <div className="row between"><span className="muted">{trip.activity === 'snorkel' ? t('Paradas') : t('Inmersiones')}</span><span>{trip.num_dives}</span></div>
         {course && <div className="row between"><span className="muted">{t('Curso')}</span><span className="pill ok"><Icon icon={GraduationCap} size={14} /> {trip.course_name || t('Curso')}{trip.course_days ? ' · ' + (trip.course_days === 1 ? t('1 día') : t('{n} días', { n: trip.course_days })) : ''}</span></div>}
         {noCert(trip) ? null : course ? <div className="row between"><span className="muted">{t('Requisito')}</span><span>{trip.course_prereq ? levelName(trip.course_prereq) : t('Ninguno: es para empezar')}</span></div> :
         <div className="row between"><span className="muted">{t('Nivel mínimo')}</span><span className="pill lvl"><i style={{ background: levelColor(trip.min_level) }} />{levelName(trip.min_level)}</span></div>}
-        <div className="row between"><span className="muted">{t('Precio por buceador')}</span><span><LastMinuteTag trip={trip} /> <PriceTag trip={trip} /></span></div>
-        {fees > 0 && <div className="row between"><span className="muted">{t('Tasas de santuarios y parques marinos')}</span><span>{php(fees)} · {t('incluidas en el pago')}</span></div>}
-        <div className="row between"><span className="muted">{t('Con tu equipo / alquilando')}</span><span>{trip.gear_rental_php ? <>{php(unit + fees)} / {php(unit + fees + trip.gear_rental_php)}</> : t('Equipo incluido o no disponible')}</span></div>
-        <div className="row between"><span className="muted">{t('Plazas libres')}</span><b>{trip.available_seats}</b></div>
+        <div className="row between"><span className="muted">{t('Precio por persona')}</span><span style={{ textAlign: 'right' }}><LastMinuteTag trip={trip} /> <PriceTag trip={trip} withFees />{fees > 0 && <><br /><span className="small muted">{t('incluye {amount} de tasas de santuarios', { amount: php(fees) })}</span></>}</span></div>
+        <div className="row between"><span className="muted">{t('Alquiler de equipo')}</span><span>{trip.gear_rental_php ? t('+{precio} por persona (opcional)', { precio: php(trip.gear_rental_php) }) : t('Equipo incluido o no disponible')}</span></div>
+        <div className="row between"><span className="muted">{t('Cancelación')}</span><span style={{ textAlign: 'right' }}>{cancelShort(trip.departs_at)}</span></div>
       </div>
 
 
@@ -235,8 +239,9 @@ export default function Salida({ id }) {
         const deepest = Math.max(0, ...siteInfo.map((x) => x.max_depth_m || 0))
         const scale = deepest > 40 ? Math.ceil(deepest / 10) * 10 : 40
         return (
-          <details className="card fold" open>
-            <summary className="over" style={{ marginBottom: 12 }}>{t('Puntos de esta salida')} · {trip.sites.length}</summary>
+          <details className="card fold">
+            <summary className="over">{t('Puntos de esta salida')} · <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>{trip.sites.join(', ')}</span></summary>
+            <div style={{ height: 12 }} />
             <div className="sites">
               {trip.sites.map((s) => {
                 const info = siteInfo.find((x) => x.name === s)
@@ -275,10 +280,11 @@ export default function Salida({ id }) {
           </div>
         </div>
         {shared && <div className="msg ok" role="status">{shared}</div>}
-        {trip.center_reviews > 0 && <details className="fold" style={{ marginTop: 10 }}><summary className="small"><b>{t('Reseñas del centro')}</b> · {trip.center_rating} ★ ({trip.center_reviews})</summary><div style={{ marginTop: 8 }}><CenterReviews centerId={trip.center_id} /></div></details>}
+        {(() => { const sc = centerScore(trip.center_rating, trip.center_reviews, logRating); return sc && <details className="fold" style={{ marginTop: 10 }}><summary className="small"><b>{t('Valoraciones del centro')}</b> · ★ {sc.rating} ({sc.count})</summary><div style={{ marginTop: 8 }}><CenterReviews centerId={trip.center_id} /></div></details> })()}
       </div>
 
       {(mine || isCenter) && session && <TripChat tripId={trip.id} open={openChat} />}
+      </div>
 
 
       {showCta && (
@@ -287,6 +293,7 @@ export default function Salida({ id }) {
           <button type="button" className="btn small" onClick={() => document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{t('Reservar')}</button>
         </div>
       )}
+      <aside className="trip-book">
       <h2 id="reservar" style={{ scrollMarginTop: 12 }}>{t('Reservar')}</h2>
       {booked ? (
         <PagarAhora b={booked} trip={trip} seats={seats} gear={gear} mode={mode} onPaid={(id) => go('/reservas?pagado=' + id)} />
@@ -347,7 +354,7 @@ export default function Salida({ id }) {
           <Step n={session ? 3 : 2} title={t('Pago')} last>
             {(fees > 0 || extrasAmt > 0 || unit < trip.price_php || gear) && (
               <div className="small muted stack" style={{ gap: 2 }}>
-                <div className="row between"><span>{t('Salida')} × {seats}</span><span>{php(seats * unit)}</span></div>
+                <div className="row between"><span>{t('Salida')} × {seats}</span><span>{php(seats * trip.price_php)}</span></div>
                 {gear && <div className="row between"><span>{t('Alquiler de equipo')} × {seats}</span><span>{php(seats * trip.gear_rental_php)}</span></div>}
                 {fees > 0 && <div className="row between"><span>{t('Tasas de santuarios y parques marinos')} × {seats}</span><span>{php(seats * fees)}</span></div>}
                 {extrasAmt > 0 && <div className="row between"><span>{t('Extras')}</span><span>{php(extrasAmt)}</span></div>}
@@ -363,9 +370,10 @@ export default function Salida({ id }) {
               <ul>
                 <li>{t('Ahora pagas la señal (50 %) con GCash o tarjeta. Tu plaza queda guardada 15 minutos mientras pagas.')}</li>
                 <li>{t('El resto lo pagas en la app o en efectivo en el centro el día de la salida. Te mandamos el enlace de pago 24 h antes.')}</li>
-                <li>{t('Si cancelas con 24 h o más, te devolvemos todo. Si el centro cancela por el mar, también.')}</li>
+                <li>{t('Si cancelas con 24 h o más, te devolvemos todo. Con menos de 24 h, el centro se queda el 50 % del importe. Si el centro cancela, eliges otro día o te devolvemos todo.')}</li>
               </ul>
             </details>
+            <CancelPolicy departsAt={trip.departs_at} style={{ margin: '10px 0' }} />
             {error && <div className="msg err" role="alert">{error}</div>}
             {!session ? (
               <>
@@ -383,7 +391,8 @@ export default function Salida({ id }) {
           </Step>
         </div>
       )}
-    </>
+      </aside>
+    </div>
   )
 }
 
@@ -407,7 +416,7 @@ function PagarAhora({ b, trip, seats, gear, mode, onPaid }) {
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(i) }, [])
   useEffect(() => {
     const from = new Date().toISOString(), to = new Date(Date.now() + 8 * 864e5).toISOString()
-    supabase.from('published_trips').select('id, departs_at, price_php, last_minute_pct, early_pct, available_seats, num_dives, kind')
+    supabase.from('published_trips').select('id, departs_at, price_php, last_minute_pct, early_pct, fees_php, available_seats, num_dives, kind')
       .eq('center_id', trip.center_id).gte('departs_at', from).lt('departs_at', to).order('departs_at')
       .then(({ data }) => setMore((data || []).filter((x) => x.id !== trip.id && x.available_seats >= seats && x.kind !== 'course').slice(0, 8)))
   }, [trip.id, trip.center_id, seats])
@@ -436,7 +445,7 @@ function PagarAhora({ b, trip, seats, gear, mode, onPaid }) {
           <div className="stack" style={{ marginTop: 8, gap: 6 }}>
             {more.map((x) => (
               <div key={x.id} className="row between small" style={{ gap: 8 }}>
-                <span><b>{dayLabel(manilaDate(new Date(x.departs_at)), { weekday: 'short', day: 'numeric' })} · {time(x.departs_at)}</b> · {t('{n} inmersiones', { n: x.num_dives })} · {php(Math.floor(x.price_php * (100 - Math.max(x.last_minute_pct || 0, x.early_pct || 0)) / 100))}</span>
+                <span><b>{dayLabel(manilaDate(new Date(x.departs_at)), { weekday: 'short', day: 'numeric' })} · {time(x.departs_at)}</b> · {t('{n} inmersiones', { n: x.num_dives })} · {php(personPrice(x))}</span>
                 <button type="button" className="btn small ghost" disabled={!!busy} onClick={() => add(x)}>{busy === x.id ? t('Un momento…') : t('Añadir')}</button>
               </div>
             ))}
@@ -507,25 +516,37 @@ function ProfileData({ trip, diver, certs, need, course, levelOk, medical, medic
   const day = (d) => dayLabel(d, { day: 'numeric', month: 'short', year: 'numeric' })
   const sizes = [diver.wetsuit_size && t('Traje') + ' ' + diver.wetsuit_size, diver.bcd_size && t('Chaleco') + ' ' + diver.bcd_size, diver.fin_size && t('Aletas') + ' ' + diver.fin_size].filter(Boolean).join(' · ')
   const ins = hasInsurance(diver)
+  // Lo que está bien se resume en una línea; a la vista solo lo que falta o conviene revisar (página más corta, #14)
+  const rows = [
+    { key: 'cert', ok: levelOk, label: t('Certificación'), el: <PdRow key="cert" ok={levelOk} warn label={t('Certificación')}>
+      {noCert(trip) ? t('No hace falta para esta actividad') : best ? (best.agency ? best.agency + ' ' : '') + levelName(best.level) : (course && !need ? t('Este curso no pide certificación previa') : t('Sin certificación'))}
+      {!levelOk && <>{' · '}{best && need ? t('Esta salida requiere {nivel}.', { nivel: levelName(need) }) + ' ' : ''}{fix}</>}
+    </PdRow> },
+    { key: 'med', ok: medical, label: t('Cuestionario médico'), el: <PdRow key="med" ok={medical} warn label={t('Cuestionario médico')}>
+      {!medicalReq ? t('No hace falta para el esnórquel') : medical ? <>{medicalLabel(diver)} · {t('hasta el {fecha}', { fecha: day(until) })}</>
+        : <>{until ? t('Tu cuestionario médico caducó') : t('Falta el cuestionario médico')} · <button type="button" className="linkish" onClick={onMedical}>{t('Rellenar y firmar aquí (3 min)')}</button></>}
+    </PdRow> },
+    { key: 'last', ok: sinceDive != null && sinceDive <= 365, label: t('Última inmersión'), el: <PdRow key="last" ok={sinceDive != null && sinceDive <= 365} label={t('Última inmersión')}>
+      {sinceDive == null ? <>{t('Sin indicar')} · {fix}</> : sinceDive > 365 ? t('Tu última inmersión fue hace más de 12 meses: el centro puede pedirte un repaso antes de salir.') : day(diver.last_dive_date)}
+    </PdRow> },
+    { key: 'sizes', ok: !!sizes, label: t('Tallas de equipo'), el: <PdRow key="sizes" ok={!!sizes} label={t('Tallas de equipo')}>{sizes || <>{t('Sin indicar')} · {fix}</>}{diver.nitrox ? ' · Nitrox' : ''}</PdRow> },
+    { key: 'ins', ok: ins, label: t('Seguro de buceo'), el: <PdRow key="ins" ok={ins} label={t('Seguro de buceo')}>{ins ? diver.insurance_provider + (diver.insurance_expiry ? ' · ' + t('hasta el {fecha}', { fecha: day(diver.insurance_expiry) }) : '') : <>{t('Sin indicar')} · {fix}</>}</PdRow> },
+    ...(diver.allergies ? [{ key: 'all', ok: true, label: t('Alergias'), el: <PdRow key="all" ok label={t('Alergias')}>{diver.allergies}</PdRow> }] : []),
+  ]
+  const good = rows.filter((r) => r.ok)
   return (
     <>
       <p className="small muted" style={{ margin: '0 0 8px' }}>{t('Se envía al centro con tu reserva. Se cambia en tu perfil.')}</p>
       <ul className="pd-list">
-        <PdRow ok={levelOk} warn label={t('Certificación')}>
-          {noCert(trip) ? t('No hace falta para esta actividad') : best ? (best.agency ? best.agency + ' ' : '') + levelName(best.level) : (course && !need ? t('Este curso no pide certificación previa') : t('Sin certificación'))}
-          {!levelOk && <>{' · '}{best && need ? t('Esta salida requiere {nivel}.', { nivel: levelName(need) }) + ' ' : ''}{fix}</>}
-        </PdRow>
-        <PdRow ok={medical} warn label={t('Cuestionario médico')}>
-          {!medicalReq ? t('No hace falta para el esnórquel') : medical ? <>{medicalLabel(diver)} · {t('hasta el {fecha}', { fecha: day(until) })}</>
-            : <>{until ? t('Tu cuestionario médico caducó') : t('Falta el cuestionario médico')} · <button type="button" className="linkish" onClick={onMedical}>{t('Rellenar y firmar aquí (3 min)')}</button></>}
-        </PdRow>
-        <PdRow ok={sinceDive != null && sinceDive <= 365} label={t('Última inmersión')}>
-          {sinceDive == null ? <>{t('Sin indicar')} · {fix}</> : sinceDive > 365 ? t('Tu última inmersión fue hace más de 12 meses: el centro puede pedirte un repaso antes de salir.') : day(diver.last_dive_date)}
-        </PdRow>
-        <PdRow ok={!!sizes} label={t('Tallas de equipo')}>{sizes || <>{t('Sin indicar')} · {fix}</>}{diver.nitrox ? ' · Nitrox' : ''}</PdRow>
-        <PdRow ok={ins} label={t('Seguro de buceo')}>{ins ? diver.insurance_provider + (diver.insurance_expiry ? ' · ' + t('hasta el {fecha}', { fecha: day(diver.insurance_expiry) }) : '') : <>{t('Sin indicar')} · {fix}</>}</PdRow>
-        {diver.allergies && <PdRow ok label={t('Alergias')}>{diver.allergies}</PdRow>}
+        {rows.filter((r) => !r.ok).map((r) => r.el)}
+        <WaiverSign centerId={trip.center_id} row />
       </ul>
+      {good.length > 0 && (
+        <details className="fold pd-ok">
+          <summary className="small"><Icon icon={Check} size={14} className="ok-ink" /> {t('Al día')}: {good.map((r) => r.label).join(', ')}</summary>
+          <ul className="pd-list" style={{ marginTop: 6 }}>{good.map((r) => r.el)}</ul>
+        </details>
+      )}
     </>
   )
 }

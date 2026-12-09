@@ -1,7 +1,7 @@
 /* Landing de DivingSlot: mismos tokens, radios, iconos y baldosas que la app (src/styles.css) */
 :root {
   --bg: #f5f8fa; --surface: #ffffff; --line: #e2e8ed;
-  --ink: #0b1f2c; --ink-2: #5b6b77; --ink-3: #8a98a3;
+  --ink: #0b1f2c; --ink-2: #5b6b77; --ink-3: #64737e;
   --oceano: #0a5a85; --oceano-2: #084a6e; --coral: #f0604d; --laguna: #0e9aa7;
   --depth-1: #7fd6d0; --depth-2: #2fb3b8; --depth-3: #1a7fa8; --depth-4: #134f7a; --depth-5: #0b2a45;
   --font-ui: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -14,7 +14,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #071721; --surface: #0e2230; --line: #1d3646;
-    --ink: #e6eef3; --ink-2: #93a6b4; --ink-3: #6f8594;
+    --ink: #e6eef3; --ink-2: #93a6b4; --ink-3: #8597a5;
     --oceano: #4fb0e0; --oceano-2: #7cc6ea; --coral: #ff8a78; --laguna: #3cc7c4;
   }
 }
@@ -198,3 +198,12 @@ a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px soli
   .mock-2 { display: none; }
   .slot span { font-size: 10.5px; }
 }
+
+/* Reseñas reales (se muestra con 3 o más; landing/main.js → /api/proof) */
+.proof-sum { margin: -6px 0 16px; color: var(--ink-2); }
+.proof-sum .data { font-size: 22px; color: var(--ink); }
+.proof-list { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.review { margin: 0; padding: 20px; border-radius: var(--r-card); background: var(--surface); box-shadow: 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 12px; }
+.review blockquote { margin: 0; font-size: 16px; line-height: 1.5; }
+.review figcaption { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--ink-2); }
+.review .stars { color: #e8a33d; letter-spacing: 2px; }

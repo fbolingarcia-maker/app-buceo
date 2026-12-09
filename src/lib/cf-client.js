@@ -92,17 +92,26 @@ export function createCfClient() {
       await refresh(); emit('SIGNED_IN')
       return { data: { user: state.session?.user, session: state.session }, error: null }
     },
+    // Código de 6 cifras del email de confirmación (misma forma que supabase.auth.verifyOtp): confirma y abre la sesión
+    async verifyOtp({ email, token }) {
+      const r = await call('auth/verify-code', { email, code: token })
+      if (r.error) return { data: { user: null, session: null }, error: r.error }
+      await refresh(); emit('SIGNED_IN')
+      return { data: { user: state.session?.user, session: state.session }, error: null }
+    },
     async signUp({ email, password, options = {} }) {
       const r = await call('auth/signup', { email, password, data: options.data, redirect: options.emailRedirectTo, captcha_token: options.captchaToken })
       return r.error ? { data: { user: null, session: null }, error: r.error } : { data: { user: r.user, session: null }, error: null }
     },
     // Acceso con Google: el Worker hace el OAuth (worker/google.js) y vuelve a la app con la sesión abierta
     async signInWithOAuth({ provider, options = {} } = {}) {
-      if (provider !== 'google') return { data: null, error: { message: 'Proveedor no disponible', code: 'provider_disabled' } }
-      const q = new URLSearchParams({ redirect: options.redirectTo || '', prompt: options.queryParams?.prompt || 'select_account' })
-      window.location.assign('/api/auth/oauth/google?' + q)
-      return { data: { provider, url: '/api/auth/oauth/google?' + q }, error: null }
+      if (provider !== 'google' && provider !== 'apple') return { data: null, error: { message: 'Proveedor no disponible', code: 'provider_disabled' } }
+      const q = new URLSearchParams({ redirect: options.redirectTo || '', ...(provider === 'google' ? { prompt: options.queryParams?.prompt || 'select_account' } : {}) })
+      window.location.assign('/api/auth/oauth/' + provider + '?' + q)
+      return { data: { provider, url: '/api/auth/oauth/' + provider + '?' + q }, error: null }
     },
+    // Accesos externos configurados en el Worker ({ google, apple }); Apple sale solo cuando está configurado
+    providers: (() => { let p = null; return () => (p ||= fetch('/api/auth/providers', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))) })(),
     async resend({ email, options = {} }) {
       const r = await call('auth/resend', { email, redirect: options.emailRedirectTo, captcha_token: options.captchaToken })
       return { data: {}, error: r.error }

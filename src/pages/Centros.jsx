@@ -58,7 +58,7 @@ export default function Centros() {
       <h1>{t('Centros de buceo')}</h1>
       <ZonaSwitch on="centros" />
       <div className="row" style={{ gap: 8, marginBottom: 10 }}>
-        <input type="search" className="grow" placeholder={t('Buscar centro, zona o isla…')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" className="grow" aria-label={t('Buscar centro, zona o isla')} placeholder={t('Buscar centro, zona o isla…')} value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="button" className={here ? 'btn small' : 'btn small ghost'} style={{ whiteSpace: 'nowrap' }} disabled={locating} onClick={nearMe}>
           {locating ? t('Buscando…') : <><Icon icon={LocateFixed} />{t('Cerca de mí')}{here && <Icon icon={X} />}</>}
         </button>

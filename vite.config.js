@@ -13,7 +13,7 @@ const CSP = [
   "script-src 'self' https://static.cloudflareinsights.com https://challenges.cloudflare.com",
   'frame-src https://challenges.cloudflare.com',
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://flagcdn.com https://lh3.googleusercontent.com https://tile.openstreetmap.org " + SUPABASE,
+  "img-src 'self' data: blob: https://lh3.googleusercontent.com https://tile.openstreetmap.org " + SUPABASE,
   "connect-src 'self' https://cloudflareinsights.com " + SUPABASE + ' ' + SUPABASE.replace('https://', 'wss://'),
   "font-src 'self'",
   "manifest-src 'self'",

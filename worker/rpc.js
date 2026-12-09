@@ -11,8 +11,11 @@ import { COMUNIDAD, needsCert, needsMedical } from './comunidad.js'
 import { BACKUP_RPC } from './backup.js'
 import { CHAT, deleteDiverChats } from './chat.js'
 import { MEDICAL, deleteDiverMedical } from './medical.js'
+import { WAIVER, deleteDiverWaivers } from './waiver.js'
+import { TRIP_TEMPLATES } from './templates.js'
+import { GROUPS } from './groups.js'
 import { GUIDES, deleteDiverGuideRatings, ensureGuideRatings } from './guides.js'
-import { REBOOK, CANCEL_REASONS, centreCancelStatements, notifyCancelled } from './rebook.js'
+import { REBOOK, CHANGE, CANCEL_REASONS, centreCancelStatements, notifyCancelled } from './rebook.js'
 import { PHOTOS } from './photos.js'
 
 // commission_pct: % de DivingSlot sobre el total de la reserva (con tasas). Dato interno: no se muestra en la web pública (decisión de Fernando, 23 nov 2026)
@@ -280,7 +283,18 @@ export const RPC = {
   // IVA sobre la comisión de DivingSlot: 0 (sin alta en el IVA) o 12. Solo afecta a las reservas nuevas.
   async admin_commission_vat(ctx) {
     if (!ctx.isAdmin) fail('FORBIDDEN', 'solo administradores', 403)
-    return { pct: +((await config(ctx.db, 'commission_vat_pct')) || 0), fee_pct: +((await config(ctx.db, 'marketplace_fee_pct')) ?? RULES.commission_pct) }
+    return { pct: +((await config(ctx.db, 'commission_vat_pct')) || 0), fee_pct: +((await config(ctx.db, 'marketplace_fee_pct')) ?? RULES.commission_pct), payout_day: +((await config(ctx.db, 'payout_day')) || 0) }
+  },
+  // Día del mes en que DivingSlot transfiere a los centros lo cobrado en la app el mes anterior (0 = sin fijar). Lo ven
+  // los centros en Informes → Contabilidad (app_config.payout_day es público).
+  async admin_set_payout_day(ctx, { p_day }) {
+    if (!ctx.isAdmin) fail('FORBIDDEN', 'solo administradores', 403)
+    mfa(ctx)
+    const day = Math.round(+p_day)
+    if (!(day >= 0 && day <= 28)) fail('BAD_INPUT', 'elige un día del 1 al 28 (o 0 para dejarlo sin fijar)')
+    await run(ctx.db, "INSERT INTO app_config (key, value) VALUES ('payout_day', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", String(day))
+    await audit(ctx.db, ctx.uid, 'payout_day', null, { day }).run()
+    return { payout_day: day }
   },
   async admin_set_commission_vat(ctx, { p_pct }) {
     if (!ctx.isAdmin) fail('FORBIDDEN', 'solo administradores', 403)
@@ -661,6 +675,7 @@ export const RPC = {
       s.push(...(await deleteDiverGuideRatings(db, d.id))) // valoraciones que hizo a guías
       s.push(...(await deleteDiverChats(db, d.id))) // mensajes privados con los centros: se borran, no se anonimizan
       s.push(...(await deleteDiverMedical(db, d.id))) // cuestionarios médicos firmados (dato de salud)
+      s.push(...(await deleteDiverWaivers(db, d.id))) // descargos firmados de centros con los que no llegó a bucear
       s.push(db.prepare('DELETE FROM dive_logs WHERE diver_id = ?').bind(d.id))
       s.push(db.prepare('DELETE FROM certifications WHERE diver_id = ?').bind(d.id))
       if (await first(db, 'SELECT 1 AS x FROM bookings WHERE diver_id = ?', d.id)) {
@@ -700,7 +715,7 @@ const CENTER_PUBLIC = 'id, name, area, phone, default_divers_per_guide, created_
 const publicCenter = async (db, id) => outRow('centers', await first(db, `SELECT ${CENTER_PUBLIC} FROM centers WHERE id = ?`, id))
 
 // Funciones nuevas (plus.js): lista de espera, chat, reseñas, avisos, bonos, salidas repetidas, bitácora firmada
-Object.assign(RPC, PLUS, COMUNIDAD, BACKUP_RPC, CHAT, GUIDES, REBOOK, PHOTOS, MEDICAL)
+Object.assign(RPC, PLUS, COMUNIDAD, BACKUP_RPC, CHAT, GUIDES, REBOOK, CHANGE, PHOTOS, MEDICAL, WAIVER, TRIP_TEMPLATES, GROUPS)
 
 export async function handleRpc(ctx, name, args) {
   const f = Object.hasOwn(RPC, name) ? RPC[name] : null

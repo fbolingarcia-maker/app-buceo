@@ -190,9 +190,10 @@ function FirstSteps({ center, boats, anyTrip }) {
   if (boats === null || anyTrip === null) return null
   const steps = [
     [center.verification_status === 'verified', t('Verifica tu centro'), '/centro/verificacion'],
-    [boats > 0, t('Añade tu primer barco'), '/centro/ajustes'],
-    [center.lat != null, t('Marca la ubicación del centro'), '/centro/ajustes'],
-    [(center.languages || []).length > 0, t('Indica idiomas y agencias'), '/centro/ajustes'],
+    [boats > 0, t('Añade tu primer barco'), '/centro/ajustes?ver=reservas'],
+    [center.lat != null, t('Marca la ubicación del centro'), '/centro/ajustes?ver=perfil'],
+    [(center.languages || []).length > 0, t('Indica idiomas y agencias'), '/centro/ajustes?ver=perfil'],
+    [(center.photo_v || 0) > 0, t('Sube una foto del centro'), '/centro/ajustes?ver=perfil'],
     [anyTrip > 0, t('Crea tu primera salida'), '/centro/nueva'],
   ]
   const done = steps.filter((s) => s[0]).length

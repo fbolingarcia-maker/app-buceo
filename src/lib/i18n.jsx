@@ -40,6 +40,15 @@ export function t(s, vars) {
   return r
 }
 
+// El mismo texto en otro idioma (p. ej. el del buceador al que le escribe el centro). Sin traducción, inglés.
+export function tIn(lang, s, vars) {
+  const l = String(lang || '').toLowerCase().slice(0, 2)
+  let r = l === 'es' ? s : EXTRA[l]?.[s] ?? EN[s] ?? s
+  if (vars) r = r.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m))
+  return r
+}
+export const localeOf = (lang) => LOCALES[String(lang || '').toLowerCase().slice(0, 2)] || 'en-GB'
+
 const LangCtx = createContext({ lang: current, setLang: () => {} })
 
 export function LangProvider({ children }) {

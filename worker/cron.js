@@ -6,6 +6,7 @@ import { notifyDiver } from './push.js'
 import { sendEmail, TEMPLATES } from './email.js'
 import { notifyAdmin } from './stats.js'
 import { checkImportLock } from './import.js'
+import { ensureWaiver } from './waiver.js'
 
 export async function cleanup(env) {
   const now = nowIso()
@@ -54,9 +55,13 @@ export async function balanceReminders(env, origin = 'https://divingslot.com') {
 // cuestionario médico vigente el día de la salida (no en snorkel), seguro vigente, tallas si alquila equipo o pago online.
 // Ventana de 60 a 78 h; si reserva más tarde, ya le llega el recordatorio del día antes. paperwork_reminded_at evita repetirlo.
 export async function paperworkReminders(env, origin = 'https://divingslot.com', now = Date.now()) {
+  await ensureWaiver(env.DB)
+  // waiver_missing: el centro pide descargo y el buceador no ha firmado la versión vigente
   const rows = await all(env.DB, `SELECT b.id, b.diver_id, b.with_gear, b.pay_on_site, b.amount_php - b.paid_php AS due, t.departs_at, t.activity, c.name AS center,
-      d.medical_done_at, d.medical_result, d.insurance_provider, d.insurance_expiry, d.wetsuit_size, d.bcd_size, d.fin_size, d.locale, u.email
+      d.medical_done_at, d.medical_result, d.insurance_provider, d.insurance_expiry, d.wetsuit_size, d.bcd_size, d.fin_size, d.locale, u.email,
+      CASE WHEN cw.required = 1 AND NOT EXISTS (SELECT 1 FROM waiver_signatures ws WHERE ws.center_id = c.id AND ws.diver_id = d.id AND ws.version = cw.version) THEN 1 ELSE 0 END AS waiver_missing
     FROM bookings b JOIN trips t ON t.id = b.trip_id JOIN centers c ON c.id = t.center_id JOIN divers d ON d.id = b.diver_id JOIN users u ON u.id = d.user_id
+      LEFT JOIN center_waivers cw ON cw.center_id = c.id
     WHERE b.status = 'confirmed' AND b.source = 'app' AND b.paperwork_reminded_at IS NULL AND t.status = 'published'
       AND t.departs_at BETWEEN ? AND ? LIMIT 60`, new Date(now + 60 * 36e5).toISOString(), new Date(now + 78 * 36e5).toISOString())
   let sent = 0
@@ -65,7 +70,7 @@ export async function paperworkReminders(env, origin = 'https://divingslot.com',
     // Se marca aunque no le falte nada: así no se vuelve a revisar
     const u = await env.DB.prepare('UPDATE bookings SET paperwork_reminded_at = ? WHERE id = ? AND paperwork_reminded_at IS NULL').bind(nowIso(), r.id).run()
     if (!u?.meta?.changes || !missing.length) continue
-    const url = origin + (missing.length === 1 && missing[0] === 'pay' ? '/app/#/reservas' : '/app/#/perfil?ver=buceo')
+    const url = origin + (missing.every((k) => k === 'pay' || k === 'waiver') ? '/app/#/reservas' : '/app/#/perfil?ver=buceo')
     if (r.email) await sendEmail(env, r.email, TEMPLATES.paperwork(r.center, r.departs_at, missing, r.due, url, r.locale))
       .then(() => sent++).catch((e) => console.error('recordatorio 3 días', e.message))
     await notifyDiver(env, r.diver_id, { title: 'Prepara tu salida · Get ready', body: `${r.center} · ${missing.length} pendiente(s) / to do`, url: url.split('#')[1], tag: 'docs-' + r.id }).catch(() => 0)
@@ -84,6 +89,7 @@ export function paperworkMissing(r) {
   if (!r.insurance_provider || (r.insurance_expiry && r.insurance_expiry < dep)) m.push('insurance')
   if (r.with_gear && !(r.wetsuit_size || r.bcd_size || r.fin_size)) m.push('sizes')
   if (r.due > 0 && !r.pay_on_site) m.push('pay')
+  if (r.waiver_missing) m.push('waiver')
   return m
 }
 

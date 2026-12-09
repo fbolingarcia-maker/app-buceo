@@ -1,4 +1,5 @@
 import { getLang } from './i18n'
+import { flagUrl } from './flags'
 
 // Idiomas que un centro puede marcar (códigos ISO 639-1) con su bandera
 export const CENTER_LANGS = [
@@ -24,7 +25,7 @@ export function FlagImg({ code, size = 16 }) {
   const l = byCode[code]
   if (!l) return null
   const h = Math.round(size * 0.75)
-  return <img className="flag" src={'https://flagcdn.com/w40/' + l.cc + '.png'} width={Math.round(h * 4 / 3)} height={h} alt={langName(code)} title={langName(code)} loading="lazy" />
+  return <img className="flag" src={flagUrl(l.cc)} width={Math.round(h * 4 / 3)} height={h} alt={langName(code)} title={langName(code)} />
 }
 
 // Banderas de una lista de idiomas, con el nombre como texto alternativo

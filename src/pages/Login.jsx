@@ -4,6 +4,7 @@ import { t, useLang } from '../lib/i18n'
 import Icon from '../lib/Icon'
 import { Languages, Ship, Waves } from 'lucide-react'
 import GoogleButton, { GOOGLE_LOGIN } from '../lib/GoogleButton'
+import AppleButton from '../lib/AppleButton'
 import { useCaptcha } from '../lib/Captcha'
 
 // Página a la que volver tras entrar (la guarda la ficha de la salida)
@@ -29,6 +30,9 @@ export default function Login({ embedded }) {
   const [info, setInfo] = useState('')
   const [resend, setResend] = useState(false) // mostrar «Reenviar email de confirmación»
   const [resent, setResent] = useState(false)
+  // Confirmación con el código de 6 cifras del email, sin salir de la app (se sigue donde se estaba, p. ej. la reserva)
+  const [codeMode, setCodeMode] = useState(false)
+  const [code, setCode] = useState('')
   const captcha = useCaptcha()
 
   // Vuelve a enviar el email de confirmación (si el primero no llegó)
@@ -38,7 +42,7 @@ export default function Login({ embedded }) {
     const { error: re } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: siteUrl() + (back ? '#' + back : ''), captchaToken: await captcha.get() } })
     captcha.reset(); setBusy(false)
     if (re) return setError(errMsg(re))
-    setResent(true); setInfo(t('Te hemos vuelto a enviar el email de confirmación a {email}. Revisa también la carpeta de spam o promociones.', { email }))
+    setResent(true); setInfo(t('Te hemos vuelto a enviar el email de confirmación a {email}. Revisa también la carpeta de spam o promociones.', { email })); setCodeMode(true)
   }
 
   async function submit(e) {
@@ -55,7 +59,7 @@ export default function Login({ embedded }) {
         data: { full_name: name, account_type: type, ...(type === 'center' ? { center_name: centerName, center_phone: centerPhone } : {}) },
         emailRedirectTo: siteUrl() + (back && type === 'diver' ? '#' + back : ''), captchaToken,
       } })
-      if (!res.error && !res.data.session) { setInfo(t('Te hemos enviado un email a {email} para confirmar tu cuenta. Ábrelo y pulsa el enlace (mira también en spam o promociones).', { email })); setResend(true) }
+      if (!res.error && !res.data.session) { setInfo(t('Te hemos enviado un email a {email} con un código de 6 cifras. Escríbelo aquí para confirmar tu cuenta y seguir donde estabas.', { email })); setResend(true); setCodeMode(true) }
     } else {
       res = await supabase.auth.resetPasswordForEmail(email, { redirectTo: siteUrl(), captchaToken })
       if (!res.error) setInfo(t('Si el email existe, recibirás un enlace para crear una contraseña nueva. Revisa también la carpeta de spam.'))
@@ -63,13 +67,23 @@ export default function Login({ embedded }) {
     captcha.reset(); setBusy(false)
     if (res.error) {
       setError(errMsg(res.error))
-      if (res.error.code === 'email_not_confirmed' || /email not confirmed/i.test(res.error.message || '')) setResend(true)
+      if (res.error.code === 'email_not_confirmed' || /email not confirmed/i.test(res.error.message || '')) { setResend(true); setCodeMode(true) }
     }
+  }
+
+  async function verifyCode(e) {
+    e.preventDefault()
+    setBusy(true); setError('')
+    const { error: ve } = await supabase.auth.verifyOtp({ email, token: code.replace(/\D/g, ''), type: 'signup' })
+    setBusy(false)
+    if (ve) return setError(t('El código no es correcto o ha caducado. Pide otro con «Reenviar».'))
+    setInfo(t('Cuenta confirmada.'))
   }
 
   const google = GOOGLE_LOGIN && (mode === 'login' || (mode === 'signup' && type === 'diver')) && (
     <div className="field">
       <GoogleButton label={mode === 'signup' ? 'Crear cuenta con Google' : 'Continuar con Google'} />
+      <AppleButton label={mode === 'signup' ? 'Crear cuenta con Apple' : 'Continuar con Apple'} />
       <p className="small muted" style={{ margin: '8px 0 0' }}>
         {mode === 'signup' ? t('Tu nombre, email y foto se rellenan solos desde Google.') : <>{t('Si aún no tienes cuenta, se crea al continuar con Google y aceptas los')} <a href={siteUrl() + 'legal/terms'} target="_blank" rel="noreferrer">{t('términos de uso')}</a> {t('y la')} <a href={siteUrl() + 'legal/privacy'} target="_blank" rel="noreferrer">{t('política de privacidad')}</a>.</>}
       </p>
@@ -80,7 +94,24 @@ export default function Login({ embedded }) {
   return (
     <div style={{ maxWidth: 420, margin: '0 auto' }}>
       {(() => { const H = embedded ? 'h2' : 'h1'; return <H>{mode === 'login' ? t('Entrar') : mode === 'signup' ? t('Crear cuenta') : t('Recuperar acceso')}</H> })()}
-      <form className="card" onSubmit={submit}>
+      {codeMode && (
+        <form className="card" onSubmit={verifyCode} aria-labelledby="code-h">
+          <h3 id="code-h" style={{ marginTop: 0 }}>{t('Confirma tu email')}</h3>
+          {info && <div className="msg ok" role="status">{info}</div>}
+          <div className="field">
+            <label htmlFor="li-code">{t('Código de 6 cifras del email')}</label>
+            <input id="li-code" className="code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} required autoFocus />
+            <span className="small muted hint">{t('También puedes pulsar el enlace del mismo email. El código vale 60 minutos.')}</span>
+          </div>
+          {error && <div className="msg err" role="alert">{error}</div>}
+          <button className="btn block" disabled={busy || code.replace(/\D/g, '').length !== 6}>{busy ? t('Un momento…') : t('Confirmar y continuar')}</button>
+          <p className="small" style={{ margin: '10px 0 0' }}>
+            {resent ? t('Te hemos enviado un código nuevo.') : <>{t('¿No te ha llegado?')} <button type="button" className="linkish" disabled={busy || !email} onClick={resendEmail}>{t('Reenviar el código')}</button></>}
+            {' · '}<button type="button" className="linkish" onClick={() => { setCodeMode(false); setCode(''); setInfo(''); setError('') }}>{t('Cambiar el email')}</button>
+          </p>
+        </form>
+      )}
+      {!codeMode && <form className="card" onSubmit={submit}>
         {mode === 'signup' && (
           <>
             <label id="acc-type">{t('Tipo de cuenta')}</label>
@@ -129,7 +160,7 @@ export default function Login({ embedded }) {
         <button className="btn block" disabled={busy}>
           {busy ? t('Un momento…') : mode === 'login' ? t('Entrar') : mode === 'signup' ? t('Crear cuenta') : t('Enviar enlace')}
         </button>
-      </form>
+      </form>}
       {mode === 'login' && <button type="button" className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setMode('signup')}>{t('Crear cuenta nueva')}</button>}
       <div className="center small stack" style={{ marginTop: 14 }}>
         {mode !== 'login' && <div><a href="#/login" onClick={(e) => { e.preventDefault(); setMode('login') }}>{t('Ya tengo cuenta')}</a></div>}

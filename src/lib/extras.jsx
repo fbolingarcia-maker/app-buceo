@@ -30,13 +30,18 @@ export function LastMinuteTag({ trip }) {
   if (trip?.early_pct) return <span className="pill ok">{t('Reserva anticipada −{n} %', { n: trip.early_pct })}</span>
   return null
 }
-export function PriceTag({ trip, approx = true }) {
-  const unit = unitPrice(trip)
+// Precio por persona. Con withFees suma las tasas de santuarios (published_trips.fees_php): así se enseña un solo
+// precio, el mismo en la tarjeta, la ficha, la barra fija y el pago.
+export function PriceTag({ trip, approx = true, withFees = false }) {
+  const fees = withFees ? (trip?.fees_php || 0) : 0
+  const unit = unitPrice(trip) + fees, full = (trip?.price_php || 0) + fees
   return <>
-    {unit < trip.price_php ? <><s className="muted small">{php(trip.price_php)}</s> <b>{php(unit)}</b></> : <b>{php(trip.price_php)}</b>}
+    {unit < full ? <><s className="muted small">{php(full)}</s> <b>{php(unit)}</b></> : <b>{php(full)}</b>}
     {approx && <> <Approx php={unit} /></>}
   </>
 }
+// Precio final por persona (tasas incluidas)
+export const personPrice = (trip) => unitPrice(trip) + (trip?.fees_php || 0)
 
 // ── Extras que vende el centro ──
 // Sin seguros: los centros no los venden (el seguro se contrata con DAN, ver DanCard)
@@ -119,7 +124,9 @@ export function DanCard({ diver, compact }) {
   return (
     <div className={compact ? 'dan small' : 'card dan small'}>
       <b className="row" style={{ gap: 6 }}><Icon icon={ShieldCheck} size={16} /> {t('¿Tienes seguro de buceo?')}</b>
-      <p style={{ margin: '4px 0 8px' }}>{t('Una evacuación o una cámara hiperbárica en Filipinas puede costar miles de dólares y muchos seguros de viaje no cubren el buceo. Los centros suelen pedirlo. DAN (Divers Alert Network) cubre accidentes de buceo con planes anuales.')}</p>
+      <p style={{ margin: '4px 0 8px' }}>{compact
+        ? t('Muchos seguros de viaje no cubren el buceo. DAN (Divers Alert Network) cubre accidentes de buceo con planes anuales.')
+        : t('Una evacuación o una cámara hiperbárica en Filipinas puede costar miles de dólares y muchos seguros de viaje no cubren el buceo. Los centros suelen pedirlo. DAN (Divers Alert Network) cubre accidentes de buceo con planes anuales.')}</p>
       <div className="row wrap" style={{ gap: 6, alignItems: 'center' }}>
         <a className="btn small ghost" href={url} target="_blank" rel="noopener noreferrer">{t('Ver seguros DAN')}</a>
         <a className="small" href="#/perfil?ver=buceo">{t('Ya tengo seguro')}</a>

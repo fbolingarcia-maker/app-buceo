@@ -20,6 +20,7 @@ const APP = import.meta.env.BASE_URL + 'app/'
 
 // 2. Idioma: el mismo que la app (localStorage «lang»), si no el del navegador
 const ES = {
+  proof_title: 'Lo que dicen los buceadores',
   nav_sites: 'Puntos de buceo',
   nav_centres: 'Centros de buceo',
   nav_dest: 'Destinos de buceo',
@@ -120,10 +121,38 @@ function setLang(l, save) {
   btn.setAttribute('aria-label', l === 'es' ? 'English' : 'Español')
   btn.onclick = () => setLang(l === 'es' ? 'en' : 'es', true)
   if (save) try { localStorage.setItem('lang', l) } catch { /* sin almacenamiento */ }
+  renderProof(l)
+}
+
+// 4. Reseñas reales de buceadores con reserva (GET /api/proof): la sección solo aparece con 3 o más
+let proof = null
+function renderProof(l) {
+  const box = document.getElementById('proof')
+  if (!box || !proof || proof.count < 3) return
+  const n = proof.count
+  document.getElementById('proof-avg').textContent = '★ ' + Number(proof.avg).toFixed(1)
+  document.getElementById('proof-n').textContent = l === 'es' ? `· ${n} valoraciones de buceadores con reserva confirmada` : `· ${n} ratings from divers with a confirmed booking`
+  const fmt = new Intl.DateTimeFormat(l === 'es' ? 'es-ES' : 'en-GB', { month: 'long', year: 'numeric' })
+  const list = document.getElementById('proof-list')
+  list.replaceChildren(...proof.latest.map((r) => {
+    const fig = document.createElement('figure'); fig.className = 'review'
+    const q = document.createElement('blockquote'); q.textContent = r.body
+    const cap = document.createElement('figcaption')
+    const stars = document.createElement('span'); stars.className = 'stars'; stars.textContent = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating)
+    stars.setAttribute('aria-label', (l === 'es' ? '{n} de 5' : '{n} out of 5').replace('{n}', r.rating))
+    const who = document.createElement('span'); who.textContent = `${r.author} · ${r.centre}${r.destination ? ', ' + r.destination : ''} · ${fmt.format(new Date(r.created_at))}`
+    cap.append(stars, who); fig.append(q, cap); return fig
+  }))
+  box.hidden = false
+}
+function loadProof() {
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return
+  fetch('/api/proof').then((r) => (r.ok ? r.json() : null)).then((d) => { proof = d; renderProof(document.documentElement.lang) }).catch(() => {})
 }
 
 function start() {
   setLang(initialLang(), false)
+  loadProof()
   document.getElementById('year').textContent = String(new Date().getFullYear())
   // 3. Visitas: un aviso anónimo por página vista (sin cookies). Lo cuenta el Worker en /api/hit.
   try {

@@ -9,8 +9,10 @@ import { extraName } from './extras'
 // Manifiesto de la salida para imprimir o descargar (lo que piden el capitán, el guía y la Coast Guard antes de zarpar):
 // buceadores, certificación, médico, última inmersión, tallas si alquila equipo, alergias, extras, pago y huecos para check-in y firma.
 // Contacto de emergencia y nacionalidad se rellenan a mano si no los tenemos.
-export function manifestRows(active) {
-  return active.map((b, i) => {
+export function manifestRows(active, guideOf) {
+  // Con grupos por guía, ordenado por guía para que cada uno vea su grupo junto
+  const list = guideOf ? [...active].sort((a, b) => (guideOf(a) || '~').localeCompare(guideOf(b) || '~')) : active
+  return list.map((b, i) => {
     const d = b.divers
     const best = (d?.certifications || []).reduce((m, c) => (!m || (c.verified_at && !m.verified_at) ? c : m), null)
     const days = daysSinceDive(d)
@@ -30,22 +32,23 @@ export function manifestRows(active) {
       extras: (b.booking_extras || []).map((e) => extraName(e) + (e.qty > 1 ? ' ×' + e.qty : '')).join(', '),
       pay: b.paid_php >= b.amount_php ? t('Pagado') : t('Falta {amount}', { amount: php(b.amount_php - b.paid_php) }) + (b.pay_on_site ? ' · ' + t('efectivo') : ''),
       onboard: b.checked_in_at ? t('Sí') : '',
+      guide: guideOf ? guideOf(b) : '',
     }
   })
 }
 
-const COLS = () => [['n', t('N.º')], ['name', t('Nombre')], ['seats', t('Plazas')], ['cert', t('Certificación')], ['dives', t('Inmersiones')], ['medical', t('Médico')],
+const COLS = (withGuide) => [['n', t('N.º')], ...(withGuide ? [['guide', t('Guía')]] : []), ['name', t('Nombre')], ['seats', t('Plazas')], ['cert', t('Certificación')], ['dives', t('Inmersiones')], ['medical', t('Médico')],
   ['last', t('Última inmersión')], ['nitrox', t('Nitrox')], ['gear', t('Equipo de alquiler')], ['allergies', t('Alergias')], ['insurance', t('Seguro')], ['extras', t('Extras')], ['pay', t('Pago')], ['onboard', t('A bordo')]]
 
-export function manifestCsv(trip, active) {
-  const cols = COLS()
+export function manifestCsv(trip, active, guideOf) {
+  const cols = COLS(!!guideOf)
   downloadCsv('manifiesto-' + manilaDate(new Date(trip.departs_at)) + '-' + time(trip.departs_at).replace(':', '') + '.csv',
     [...cols.map(([, h]) => h), t('Nacionalidad'), t('Contacto de emergencia')],
-    manifestRows(active).map((r) => [...cols.map(([k]) => r[k]), '', '']))
+    manifestRows(active, guideOf).map((r) => [...cols.map(([k]) => r[k]), '', '']))
 }
 
 // Hoja imprimible: se monta en <body> solo mientras se imprime y el resto de la página se oculta (styles.css, @media print)
-export function ManifestSheet({ trip, active, centerName, sites, onDone }) {
+export function ManifestSheet({ trip, active, centerName, sites, onDone, guideOf }) {
   useEffect(() => {
     document.body.classList.add('printing')
     const done = () => { document.body.classList.remove('printing'); onDone() }
@@ -53,8 +56,8 @@ export function ManifestSheet({ trip, active, centerName, sites, onDone }) {
     const id = setTimeout(() => window.print(), 50)
     return () => { clearTimeout(id); window.removeEventListener('afterprint', done); document.body.classList.remove('printing') }
   }, [onDone])
-  const rows = manifestRows(active)
-  const cols = COLS()
+  const rows = manifestRows(active, guideOf)
+  const cols = COLS(!!guideOf)
   const seats = active.reduce((n, b) => n + b.seats, 0)
   return createPortal(
     <div className="print-sheet">

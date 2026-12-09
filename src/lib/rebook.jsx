@@ -137,3 +137,73 @@ export function RebookResult({ b, all }) {
     </div>
   )
 }
+
+// Cambiar la reserva uno mismo (worker/rebook.js: change_options, change_booking): hasta 24 h antes, a otra salida del
+// mismo centro, con las mismas plazas u otras. Lo pagado pasa a la nueva; solo salidas cuya señal cubre lo pagado.
+export function ChangeBooking({ b, onDone, onClose }) {
+  const [seats, setSeats] = useState(b.seats)
+  const [opts, setOpts] = useState(null)
+  const [pick, setPick] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    setOpts(null); setPick(null); setError('')
+    supabase.rpc('change_options', { p_booking: b.id, p_seats: seats }).then(({ data, error }) => { if (error) setError(errMsg(error)); else setOpts(data) })
+  }, [b.id, seats])
+
+  async function change() {
+    setBusy(true); setError('')
+    const { data, error } = await supabase.rpc('change_booking', { p_booking: b.id, p_trip: pick.id, p_seats: seats })
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    const date = dateTime(pick.departs_at)
+    onDone?.([
+      data.refund_php > 0 ? t('Listo: tu reserva pasa al {date}. Te devolvemos la diferencia ({amount}).', { date, amount: php(data.refund_php) })
+        : data.due_php > 0 ? t('Listo: tu reserva pasa al {date}. Quedan {amount} por pagar: puedes hacerlo abajo o en el centro.', { date, amount: php(data.due_php) })
+          : t('Listo: tu reserva pasa al {date}.', { date }),
+      data.extras_dropped ? t('Algún extra ya no está disponible en la salida nueva: pídeselo al centro por Mensajes.') : '',
+    ].filter(Boolean).join(' '))
+  }
+
+  const ok = (opts?.trips || []).filter((x) => x.covered)
+  const other = (opts?.trips || []).filter((x) => !x.covered)
+  return (
+    <div className="card stack change-box" style={{ marginTop: 10 }}>
+      <div className="row between"><b>{t('Cambiar la reserva')}</b><button type="button" className="linkish small" onClick={onClose}>{t('Cerrar')}</button></div>
+      <p className="small muted" style={{ margin: 0 }}>{opts?.change_until
+        ? t('Gratis hasta el {date}: elige otro día u otra hora en el mismo centro. Lo que has pagado pasa a la reserva nueva.', { date: dateTime(opts.change_until) })
+        : t('Elige otro día u otra hora en el mismo centro. Lo que has pagado pasa a la reserva nueva.')}</p>
+      <div className="field" style={{ margin: 0 }}>
+        <span className="label" id={'chs-' + b.id}>{t('Plazas')}</span>
+        <div className="stepper" role="group" aria-labelledby={'chs-' + b.id}>
+          <button type="button" aria-label={t('Una plaza menos')} disabled={seats <= 1} onClick={() => setSeats(seats - 1)}>−</button>
+          <output aria-live="polite">{seats}</output>
+          <button type="button" aria-label={t('Una plaza más')} disabled={seats >= 6} onClick={() => setSeats(seats + 1)}>+</button>
+        </div>
+      </div>
+      {error && <div className="msg err" role="alert" style={{ margin: 0 }}>{error}</div>}
+      {!opts && !error && <p className="small muted" style={{ margin: 0 }}>{t('Cargando…')}</p>}
+      {opts && opts.trips.length === 0 && <p className="small" style={{ margin: 0 }}>{t('El centro no tiene otras salidas con plaza en los próximos 90 días.')}</p>}
+      {ok.length > 0 && (
+        <div className="rebook-list">
+          {ok.map((x) => (
+            <label key={x.id} className={'rebook-opt' + (pick?.id === x.id ? ' on' : '')}>
+              <input type="radio" name={'ch' + b.id} checked={pick?.id === x.id} onChange={() => setPick(x)} />
+              <span className="grow">
+                <b>{dateTime(x.departs_at)}</b>
+                <span className="small muted"> · {x.kind === 'course' && x.course_name ? x.course_name : x.activity && x.activity !== 'scuba' ? activityName(x.activity) : t('{n} inmersiones', { n: x.num_dives })} · {t('{n} libres', { n: x.free })}</span>
+              </span>
+              <span className="small">
+                {x.difference_php > 0 ? t('pagas {amount} más', { amount: php(x.difference_php) })
+                  : x.difference_php < 0 ? t('te devolvemos {amount}', { amount: php(-x.difference_php) })
+                  : t('mismo precio')}
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+      {other.length > 0 && <p className="small muted" style={{ margin: 0 }}>{other.length === 1 ? t('1 salida más pide una señal mayor que lo que has pagado: para esa, cancela y reserva de nuevo.') : t('{n} salidas más piden una señal mayor que lo que has pagado: para esas, cancela y reserva de nuevo.', { n: other.length })}</p>}
+      <button type="button" className="btn small" disabled={!pick || busy} onClick={change}>{busy ? t('Un momento…') : pick ? t('Pasar mi reserva al {date}', { date: dateTime(pick.departs_at) }) : t('Elige una salida')}</button>
+    </div>
+  )
+}

@@ -42,7 +42,7 @@ export default function RegistrarCentro() {
         <div className="field"><label htmlFor="registrarcentro-1">{t('Nombre del centro')}</label><input id="registrarcentro-1" required value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="field"><label htmlFor="registrarcentro-2">{t('Teléfono / WhatsApp')}</label><input id="registrarcentro-2" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
         <div className="grid2">
-          <div className="field"><label>{t('Destino')}</label><DestinoSelect required value={dest?.name} onChange={(_, d) => setDest(d || null)} /></div>
+          <div className="field"><label htmlFor="rc-dest">{t('Destino')}</label><DestinoSelect id="rc-dest" required value={dest?.name} onChange={(_, d) => setDest(d || null)} /></div>
           <div className="field"><label htmlFor="registrarcentro-3">{t('Playa / barrio (opcional)')}</label><input id="registrarcentro-3" placeholder={t('p. ej. Alona Beach')} value={locality} onChange={(e) => setLocality(e.target.value)} /></div>
         </div>
         {error && <div className="msg err" role="alert">{error}</div>}

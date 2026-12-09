@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import DateEcho from '../lib/DateEcho'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Link, go } from '../lib/router'
 import { LEVELS, manilaDate, addDays, manilaToIso, php } from '../lib/format'
 import { t } from '../lib/i18n'
+import { TemplatePicker, SaveTemplate, applyTemplate } from '../lib/templates'
 
 export default function NuevaSalida({ id }) {
   const { center, verified } = useAuth()
@@ -105,10 +107,12 @@ export default function NuevaSalida({ id }) {
       {!loaded || boats === null ? <p className="muted">{error || t('Cargando…')}</p> : boats.length === 0 ? (
         <div className="card stack">
           <p style={{ margin: 0 }}>{t('Antes de crear salidas, añade al menos un barco con su capacidad.')}</p>
-          <Link to="/centro/ajustes" className="btn">{t('Añadir un barco')}</Link>
+          <Link to="/centro/ajustes?ver=reservas" className="btn">{t('Añadir un barco')}</Link>
         </div>
       ) : (
         <form className="card" onSubmit={save}>
+          {!id && !(center.photo_v > 0) && <div className="msg warn small" role="status" style={{ marginTop: 0 }}>{t('Tu centro aún no tiene foto: en Salidas aparece solo con sus iniciales.')} <Link to="/centro/ajustes?ver=perfil">{t('Subir una foto')}</Link></div>}
+          {!id && <TemplatePicker centerId={center.id} f={f} onApply={(d) => setF((x) => applyTemplate(x, d, boats))} />}
           <div className="seg" role="group" aria-label={t('Tipo')}>
             <button type="button" className={f.kind === 'fun' && f.activity === 'scuba' ? 'on' : ''} aria-pressed={f.kind === 'fun' && f.activity === 'scuba'} onClick={() => setF({ ...f, kind: 'fun', activity: 'scuba' })}>{t('Salida de buceo')}</button>
             <button type="button" className={f.kind === 'course' ? 'on' : ''} aria-pressed={f.kind === 'course'} onClick={() => setF({ ...f, kind: 'course', activity: 'scuba', num_dives: Math.min(f.num_dives, 2) })}>{t('Curso')}</button>
@@ -127,6 +131,7 @@ export default function NuevaSalida({ id }) {
           <div className="grid2">
             <div className="field"><label htmlFor="nuevasalida-1">{t('Día')}</label><input id="nuevasalida-1" type="date" required value={f.date} min={id ? undefined : manilaDate()} onChange={set('date')} /></div>
             <div className="field"><label htmlFor="nuevasalida-2">{t('Hora (Manila)')}</label><input id="nuevasalida-2" type="time" required value={f.hour} onChange={set('hour')} /></div>
+            <div style={{ gridColumn: '1 / -1', marginTop: -8 }}><DateEcho date={f.date} time={f.hour} /></div>
             <div className="field"><label htmlFor="nuevasalida-3">{t('Barco')}</label><select id="nuevasalida-3" value={f.boat_id} onChange={set('boat_id')}>{boats.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.capacity})</option>)}</select></div>
             <div className="field"><label htmlFor="nuevasalida-4">{f.activity === 'snorkel' ? t('Paradas') : t('Inmersiones')}</label><select id="nuevasalida-4" value={f.num_dives} onChange={(e) => {
               const n = +e.target.value; setF({ ...f, num_dives: n, sites: Array.from({ length: n }, (_, i) => f.sites[i] || '') })
@@ -143,7 +148,7 @@ export default function NuevaSalida({ id }) {
           <b>{t('Puntos de buceo')}</b>
           {f.sites.map((v, i) => (
             <div className="field" key={i} style={{ marginTop: 6 }}>
-              <select value={v} onChange={(e) => { const s = [...f.sites]; s[i] = e.target.value; setF({ ...f, sites: s }) }}>
+              <select aria-label={t('Punto de la inmersión {n}', { n: i + 1 })} value={v} onChange={(e) => { const s = [...f.sites]; s[i] = e.target.value; setF({ ...f, sites: s }) }}>
                 <option value="">{t('Inmersión {n}: por decidir', { n: i + 1 })}</option>
                 {siteGroups.map(([label, list]) => (
                   <optgroup key={label} label={label}>
@@ -187,6 +192,7 @@ export default function NuevaSalida({ id }) {
             : <p className="small muted">{t('Se guardará como borrador: podrás publicarla cuando tu centro esté verificado.')} <Link to="/centro/verificacion">{t('Verificar centro')}</Link></p>}
           {error && <div className="msg err" role="alert">{error}</div>}
           <button className="btn block" disabled={busy}>{busy ? t('Guardando…') : id ? t('Guardar cambios') : t('Crear salida')}</button>
+          <SaveTemplate centerId={center.id} f={f} />
         </form>
       )}
     </>

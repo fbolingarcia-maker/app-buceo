@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import DateEcho from './DateEcho'
 import { supabase, errMsg } from './supabase'
 import { t, getLang, locale } from './i18n'
 import { useAuth } from './auth'
@@ -134,7 +135,7 @@ function PhysicianUpload({ formId, onDone }) {
       <p className="small" style={{ margin: '0 0 8px' }}><b>{t('¿Ya tienes la evaluación del médico?')}</b> {t('Súbela y el centro la verá junto a tu cuestionario.')}</p>
       <div className="grid2">
         <div className="field"><label htmlFor="mq-ph-n">{t('Nombre del médico')}</label><input id="mq-ph-n" required value={ph.name} onChange={(e) => setPh({ ...ph, name: e.target.value })} /></div>
-        <div className="field"><label htmlFor="mq-ph-d">{t('Fecha de la evaluación')}</label><input id="mq-ph-d" type="date" required max={manilaDate()} value={ph.date} onChange={(e) => setPh({ ...ph, date: e.target.value })} /></div>
+        <div className="field"><label htmlFor="mq-ph-d">{t('Fecha de la evaluación')}</label><input id="mq-ph-d" type="date" required max={manilaDate()} value={ph.date} onChange={(e) => setPh({ ...ph, date: e.target.value })} /><DateEcho date={ph.date} /></div>
       </div>
       <div className="field"><label htmlFor="mq-ph-c">{t('Clínica (opcional)')}</label><input id="mq-ph-c" value={ph.clinic} onChange={(e) => setPh({ ...ph, clinic: e.target.value })} /></div>
       <label className="btn small ghost file-btn"><Icon icon={Upload} size={16} /> {file ? file.name : t('Foto o PDF de la evaluación')}
@@ -221,7 +222,7 @@ export function MedicalForm({ diver, onDone, onCancel }) {
           </div>
           <div className="grid2" style={{ marginTop: 10 }}>
             <div className="field"><label htmlFor="mq-name">{t('Nombre completo')}</label><input id="mq-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
-            <div className="field"><label htmlFor="mq-birth">{t('Fecha de nacimiento')}</label><input id="mq-birth" type="date" autoComplete="bday" max={manilaDate()} value={birth} onChange={(e) => setBirth(e.target.value)} /></div>
+            <div className="field"><label htmlFor="mq-birth">{t('Fecha de nacimiento')}</label><input id="mq-birth" type="date" autoComplete="bday" max={manilaDate()} value={birth} onChange={(e) => setBirth(e.target.value)} /><DateEcho date={birth} /></div>
           </div>
           <SignaturePad onChange={setSig} />
           <label className="check" style={{ marginTop: 10 }}>

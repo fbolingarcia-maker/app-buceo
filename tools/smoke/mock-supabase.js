@@ -24,7 +24,7 @@ for (let d = 0; d < 8; d++) {
 const centerRow = (st) => ({ id: MY, name: 'PRUEBA', area: 'Panglao', destination: 'Panglao', province: 'Bohol', phone: '+63 900', lat: null, lng: null, languages: [], course_languages: [], agencies: [], verification_status: st, listing_status: 'socio', review_note: st === 'rejected' ? 'Documento ilegible' : null, default_divers_per_guide: 4, created_at: iso(now - 3 * D) })
 const myCenter = role === 'center' ? centerRow('unverified') : role === 'centerv' || role === 'admin' ? centerRow('verified') : role === 'centerr' ? centerRow('rejected') : null
 const diverRow = role === 'anon' ? null : { id: 'dv1', user_id: UID, full_name: 'Fernando B', account_type: myCenter ? 'center' : 'diver', languages: ['es'], logged_dives: 40, country: 'España', bio: '', seeks_buddy: false, show_on_trips: true, buddy_ratings_enabled: rawRole !== 'vacio', wetsuit_size: 'M', bcd_size: 'L', fin_size: '42', last_dive_date: '2025-06-10', nitrox: true, medical_done_at: localStorage.getItem('mockMedical') ? iso(now).slice(0, 10) : null, medical_result: localStorage.getItem('mockMedical') ? 'all_no' : null }
-const booking = (id, st, paid, ci) => ({ id, channel: id === 'bk1' ? 'direct' : 'marketplace', pay_on_site: id === 'bk2', booking_extras: id === 'bk1' ? [{ kind: 'video', name: 'Vídeo de la salida', qty: 1 }] : [], id, status: st, seats: 1, amount_php: 5800, deposit_php: 2900, paid_php: paid, with_gear: false, source: 'app', diver_id: 'dv1', checked_in_at: ci, created_at: iso(now - H), guest_name: null, divers: { full_name: 'Ana López', logged_dives: 25, languages: 'es', wetsuit_size: 'S', bcd_size: 'S', fin_size: '38', last_dive_date: '2026-09-20', nitrox: false, medical_done_at: '2026-03-01', medical_result: 'all_no', allergies: 'Penicilina', certifications: [{ id: 'c1', agency: 'PADI', level: 'advanced', verified_at: null }] } })
+const booking = (id, st, paid, ci) => ({ commission_php: 261, commission_vat_php: 0, commission_paid_php: paid > 0 ? 261 : 0, refund_php: 0, id, channel: id === 'bk1' ? 'direct' : 'marketplace', pay_on_site: id === 'bk2', booking_extras: id === 'bk1' ? [{ kind: 'video', name: 'Vídeo de la salida', qty: 1 }] : [], id, status: st, seats: 1, amount_php: 5800, deposit_php: 2900, paid_php: paid, with_gear: false, source: 'app', diver_id: 'dv1', checked_in_at: ci, created_at: iso(now - H), guest_name: null, divers: { full_name: 'Ana López', logged_dives: 25, languages: 'es', wetsuit_size: 'S', bcd_size: 'S', fin_size: '38', last_dive_date: '2026-09-20', nitrox: false, medical_done_at: '2026-03-01', medical_result: 'all_no', allergies: 'Penicilina', certifications: [{ id: 'c1', agency: 'PADI', level: 'advanced', verified_at: null }] } })
 const myTrips = myCenter ? [0, 1, 2].map((d) => ({ id: 'mt' + d, center_id: MY, boat_id: 'b1', departs_at: iso(day0 + d * D + 7.5 * H), num_dives: 3, min_level: 'open_water', price_php: 5800, gear_rental_php: 800, guides: 2, divers_per_guide: 4, seat_override: null, blocked_seats: 0, status: d === 2 ? 'draft' : 'published', boats: { name: 'Banca Uno', capacity: 12 }, trip_sites: [{ position: 1, dive_sites: { name: 'Napaling' } }], bookings: d === 0 ? [booking('bk1', 'confirmed', 5800, null), booking('bk2', 'pending_payment', 0, null)] : [] })) : []
 const T = {
   published_trips: rawRole === 'vacio' ? [] : pubTrips,
@@ -44,8 +44,8 @@ const T = {
   boats: myCenter ? [{ id: 'b1', name: 'Banca Uno', capacity: 12, active: true, show_to_divers: false, center_id: MY }] : [],
   trips: myTrips,
   bookings: role === 'diver' ? [
-    { ...booking('bk9', 'pending_payment', 0, null), trip_id: 't1-1', hold_until: iso(now + 10 * 60e3), trips: { departs_at: iso(day0 + D + 7.5 * H), num_dives: 3, status: 'published', centers: { name: 'Demo · Centro Alona', phone: '+63 912', destination: 'Panglao' }, boats: { name: 'Banca', show_to_divers: false } } },
-    { ...booking('bk8', 'confirmed', 2900, null), fees_php: 300, booking_extras: [{ name: 'Nitrox', qty: 1, price_php: 400 }], trip_id: 't1-3', trips: { departs_at: iso(day0 + 3 * D + 7.5 * H), num_dives: 3, status: 'published', centers: { name: 'Demo · Centro Alona', phone: '+63 912', destination: 'Panglao' }, boats: { name: 'Banca', show_to_divers: true } } },
+    { ...booking('bk9', 'pending_payment', 0, null), trip_id: 't1-1', hold_until: iso(now + 10 * 60e3), trips: { center_id: C1, departs_at: iso(day0 + D + 7.5 * H), num_dives: 3, status: 'published', centers: { name: 'Demo · Centro Alona', phone: '+63 912', destination: 'Panglao' }, boats: { name: 'Banca', show_to_divers: false } } },
+    { ...booking('bk8', 'confirmed', 2900, null), fees_php: 300, booking_extras: [{ name: 'Nitrox', qty: 1, price_php: 400 }], trip_id: 't1-3', trips: { center_id: C1, departs_at: iso(day0 + 3 * D + 7.5 * H), num_dives: 3, status: 'published', centers: { name: 'Demo · Centro Alona', phone: '+63 912', destination: 'Panglao' }, boats: { name: 'Banca', show_to_divers: true } } },
     { ...booking('bk6', 'confirmed', 5800, null), trip_id: 't1-x', trips: { departs_at: iso(day0 - 2 * D + 7.5 * H), num_dives: 2, status: 'completed', centers: { name: 'Demo · Centro Alona', phone: '+63 912', destination: 'Panglao' }, boats: null } },
     { ...booking('bk7', 'cancelled_by_center', 2900, null), trip_id: 't2-4', refund_php: 2900, trips: { departs_at: iso(day0 + 4 * D + 13.5 * H), num_dives: 2, status: 'cancelled_weather', centers: { name: 'Demo · Centro Danao', phone: '+63 913', destination: 'Panglao' }, boats: null } },
   ] : [],
@@ -61,7 +61,10 @@ const T = {
     { id: 'lg2', diver_id: 'dv1', site_name: 'Alona House Reef', dive_date: '2026-10-12', entry_time: '19:00', max_depth_m: 14, duration_min: 55, centers: { name: 'Napaling Dive Co.' }, dive_log_photos: [] },
     { id: 'lg0', diver_id: 'dv1', site_name: 'Pescador Island', dive_date: '2026-08-02', entry_time: '09:00', max_depth_m: 28, duration_min: 47, centers: null, dive_log_photos: [] },
     { id: 'lg1', diver_id: 'dv1', site_name: 'Doljo Point', dive_date: '2026-09-28', entry_time: '09:00', max_depth_m: 22, duration_min: 50, centers: null, dive_log_photos: [] },
-  ] : [], dive_log_photos: [], payments: [], trip_sites: [],
+  ] : [], dive_log_photos: [], payments: myCenter ? [
+    { id: 'p1', booking_id: 'bk1', kind: 'deposit', method: 'card', amount_php: 2900, status: 'paid', paid_at: iso(now - 3 * D), bookings: { guest_name: null, seats: 1, divers: { full_name: 'Ana López' }, trips: { departs_at: iso(day0 + 7.5 * H) } } },
+    { id: 'p2', booking_id: 'bk1', kind: 'balance', method: 'cash', amount_php: 2900, status: 'paid', paid_at: iso(now - D), bookings: { guest_name: null, seats: 1, divers: { full_name: 'Ana López' }, trips: { departs_at: iso(day0 + 7.5 * H) } } },
+  ] : [], trip_sites: [],
   admin_audit: role === 'admin' ? [{ id: 1, at: iso(now - H), action: 'center_status', target: C1, detail: { name: 'Demo · Centro Alona', from: 'pending', to: 'verified' } }, { id: 2, at: iso(now - 2 * H), action: 'admin_grant', detail: { email: 'admin@example.com' } }] : [],
 }
 // Viaje de demostración (vídeo «Mi ruta»): sustituye puntos, destinos e inmersiones si existe 'mockTrip'
@@ -90,6 +93,30 @@ const RPC = {
       medical_doc_url: { url: '#' },
     }
   })(),
+  // Descargo firmado (worker/waiver.js) y plantillas de salida (worker/templates.js)
+  waiver_get: (() => {
+    let signed = false; try { signed = localStorage.getItem('mockWaiver') === 'signed' } catch {}
+    return { waiver: { title: 'Descargo de responsabilidad y asunción de riesgos', body: 'Yo, la persona que firma, participo voluntariamente en actividades de buceo organizadas por Azul Divers.\n\n1. Riesgos. Entiendo que bucear tiene riesgos propios, entre otros enfermedad descompresiva y lesiones por la vida marina.\n\n2. Normas. Seguiré las instrucciones del guía.', version: 2, required: true, updated_at: iso(now - 5 * D) }, mine: signed ? { version: 2, signed_at: iso(now - D), full_name: 'Fernando B' } : null, signed }
+  })(),
+  trip_waivers: { required: true, version: 2, signed: ['dv1'] },
+  waiver_signature: { title: 'Descargo de responsabilidad y asunción de riesgos', body: 'Yo, la persona que firma, participo voluntariamente…\n\n1. Riesgos…', version: 2, full_name: 'Ana López', signed_at: iso(now - D), text_hash: '9f2c1a7be04d55c3a1e0f3b2c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5', signature: 'M60 140 L90 80 L120 140 L150 70 Q200 40 240 120 L300 90' },
+  trip_templates: [
+    { id: 'tp1', name: 'Mañana 3 inmersiones Balicasag', created_at: iso(now - 9 * D), data: { boat_id: 'b1', hour: '07:30', num_dives: 3, min_level: 'open_water', price_php: 5500, gear_rental_php: 800, guides: 2, divers_per_guide: 4, kind: 'fun', activity: 'scuba', include_fees: true, sites: [] } },
+    { id: 'tp2', name: 'Esnórquel tarde', created_at: iso(now - 3 * D), data: { hour: '14:00', num_dives: 2, price_php: 1800, guides: 1, divers_per_guide: 8, kind: 'fun', activity: 'snorkel', include_fees: false } },
+  ],
+  trip_template_save: { id: 'tp3', replaced: false },
+  // Grupos por guía (worker/groups.js)
+  trip_guides_list: myCenter ? [{ trip_id: 'mt0', user_id: 'g1', name: 'Gabi Reyes' }, { trip_id: 'mt0', user_id: 'g2', name: 'Hugo Lim' }] : [],
+  team_list: { members: myCenter ? [{ user_id: UID, full_name: 'Fernando B', email: 'fernando@example.com', role: 'owner' }, { user_id: 'g1', full_name: 'Gabi Reyes', email: 'gabi@example.com', role: 'guide' }, { user_id: 'g2', full_name: 'Hugo Lim', email: 'hugo@example.com', role: 'guide' }] : [], invites: [] },
+  trip_groups: { map: { bk1: 'g1' }, per_guide: 4 },
+  set_trip_groups: { saved: 1 },
+  // Cambiar la reserva uno mismo (worker/rebook.js)
+  change_options: { credit_php: 2900, seats: 1, with_gear: false, change_until: iso(day0 + 2 * D + 7.5 * H), trips: [
+    { id: 't1-4', departs_at: iso(day0 + 4 * D + 7.5 * H), num_dives: 3, kind: 'fun', activity: 'scuba', free: 6, amount_php: 5800, difference_php: 2900, covered: true },
+    { id: 't1-5', departs_at: iso(day0 + 5 * D + 13.5 * H), num_dives: 2, kind: 'fun', activity: 'scuba', free: 3, amount_php: 4200, difference_php: 1300, covered: true },
+    { id: 't1-6', departs_at: iso(day0 + 6 * D + 7.5 * H), num_dives: 3, kind: 'fun', activity: 'scuba', free: 8, amount_php: 7600, difference_php: 4700, covered: false },
+  ] },
+  admin_set_payout_day: { payout_day: 5 },
   // Mensajes privados de una reserva (worker/chat.js)
   chat_unread: { bookings: role === 'diver' ? { bk1: 1 } : {}, center: role.startsWith('center') ? 2 : 0 },
   chat_inbox: [{ booking_id: 'bk1', status: 'confirmed', seats: 1, departs_at: iso(day0 + 7.5 * H), trip_id: 'mt0', diver_name: 'Ana López', last_body: '¿Puedo llevar mi ordenador de buceo? Y voy con nitrox', last_sender: 'diver', last_at: iso(day0 - 2 * H), unread: 2 }],

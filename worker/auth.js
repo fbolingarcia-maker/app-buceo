@@ -1,10 +1,11 @@
 // Cuentas y sesiones (sustituye a Supabase Auth): alta con confirmación por email, entrada, salida,
 // nueva contraseña, verificación en dos pasos (TOTP) y la sesión de cada petición (ctx).
 import { ApiError, fail, json, nowIso, uuid, all, first, run, changes, parseCookies, SESSION_COOKIE, sessionCookie } from './lib/util.js'
-import { hashPassword, verifyPassword, randomToken, sha256, encryptSecret, decryptSecret, base32, randomBytes, totpVerify } from './lib/crypto.js'
+import { hashPassword, verifyPassword, randomToken, sha256, encryptSecret, decryptSecret, base32, randomBytes, totpVerify, safeEqual } from './lib/crypto.js'
 import { qrSvgDataUrl } from './lib/qr.js'
 import { sendEmail, TEMPLATES, reqLang } from './email.js'
-import { googleStart, googleCallback } from './google.js'
+import { googleStart, googleCallback, googleConfigured } from './google.js'
+import { appleStart, appleCallback, appleConfigured } from './apple.js'
 import { notifyAdmin } from './stats.js'
 
 const SESSION_DAYS = 30
@@ -99,14 +100,29 @@ function safeRedirect(req, to, fallbackHash = '#/') {
   return origin + '/' + fallbackHash
 }
 
+// Código de 6 cifras de la confirmación: la tabla se crea sola (D1 no admite migraciones automáticas)
+let confirmReady = null
+const ensureConfirmCodes = (env) => (confirmReady ||= env.DB.prepare(`CREATE TABLE IF NOT EXISTS confirm_codes (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL, sent_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), expires_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)`).run().catch((e) => { confirmReady = null; throw e }))
+export const CONFIRM_CODE_MIN = 60
+
 async function sendToken(env, req, user, kind, redirect, lang) {
   const token = randomToken(32)
   await run(env.DB, 'INSERT INTO auth_tokens (id, user_id, kind, redirect, expires_at) VALUES (?, ?, ?, ?, ?)',
     await sha256(token), user.id, kind, redirect ? safeRedirect(req, redirect) : null, new Date(Date.now() + TOKEN_HOURS[kind] * 36e5).toISOString())
   const url = `${new URL(req.url).origin}/api/auth/verify?type=${kind}&token=${token}`
+  // Confirmación: además del enlace, un código de 6 cifras para escribirlo en la app sin perder lo que se estaba haciendo
+  let code = null
+  if (kind === 'confirm') {
+    await ensureConfirmCodes(env)
+    code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0')
+    await run(env.DB, `INSERT INTO confirm_codes (user_id, code_hash, sent_at, expires_at, attempts) VALUES (?, ?, ?, ?, 0)
+      ON CONFLICT(user_id) DO UPDATE SET code_hash = excluded.code_hash, sent_at = excluded.sent_at, expires_at = excluded.expires_at, attempts = 0`,
+    user.id, await sha256(user.id + ':' + code), nowIso(), new Date(Date.now() + CONFIRM_CODE_MIN * 6e4).toISOString())
+  }
   // Idioma: el de la app en ese momento (cabecera X-Lang) o el guardado en el perfil
   lang ||= reqLang(req) || (await first(env.DB, 'SELECT locale FROM divers WHERE user_id = ?', user.id))?.locale
-  try { await sendEmail(env, user.email, TEMPLATES[kind](url, lang)) } catch (e) {
+  try { await sendEmail(env, user.email, kind === 'confirm' ? TEMPLATES.confirm(url, lang, code) : TEMPLATES[kind](url, lang)) } catch (e) {
     console.error('email', e.message)
     throw new ApiError('email_send_failed', kind === 'confirm' ? 'Error sending confirmation email' : 'Error sending recovery email', 500)
   }
@@ -145,10 +161,21 @@ async function checkCaptcha(env, body, ip) {
   if (r && r.success === false) throw new ApiError('captcha_failed', 'La comprobación anti-bots no ha funcionado. Vuelve a intentarlo.', 400)
 }
 
+// Vuelta de Apple (POST desde appleid.apple.com): index.js la llama antes de la comprobación de origen
+export async function handleAppleCallback(req, env, ectx) {
+  await rateLimit(env, 'apple:' + (req.headers.get('CF-Connecting-IP') || 'local'), 30, 900)
+  const waitUntil = ectx?.waitUntil?.bind(ectx)
+  return appleCallback(req, env, { newSession, createDiver, notify: (e, u, info) => notifyNewAccount(e, u, info, waitUntil) })
+}
+
 export async function handleAuth(req, env, ctx, path) {
   const ip = req.headers.get('CF-Connecting-IP') || 'local'
   const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {}
 
+  // Qué accesos externos están configurados (la pantalla de entrar solo enseña esos botones)
+  if (path === 'providers' && req.method === 'GET') return json({ google: googleConfigured(env), apple: appleConfigured(env) })
+  // Acceso con Apple (apple.js): preparado, se activa con las variables APPLE_* del Worker
+  if (path === 'oauth/apple' && req.method === 'GET') return appleStart(req, env)
   // Acceso con Google (google.js)
   if (path === 'oauth/google' && req.method === 'GET') return googleStart(req, env)
   if (path === 'callback/google' && req.method === 'GET') {
@@ -219,6 +246,31 @@ export async function handleAuth(req, env, ctx, path) {
       if (path === 'recover') await sendToken(env, req, u, 'recovery', body.redirect)
     }
     return json({ ok: true })
+  }
+
+  // Código del email de confirmación: confirma la cuenta y abre la sesión sin salir de la app (5 intentos, 60 min)
+  if (path === 'verify-code' && req.method === 'POST') {
+    const email = normEmail(body.email)
+    await rateLimit(env, 'vcode:' + ip, 30, 900)
+    await rateLimit(env, 'vcode:' + email, 10, 900)
+    const bad = () => authErr('otp_expired', 'Token has expired or is invalid')
+    const u = validEmail(email) && await first(env.DB, 'SELECT * FROM users WHERE email = ?', email)
+    if (!u) return bad()
+    await ensureConfirmCodes(env)
+    const c = await first(env.DB, 'SELECT * FROM confirm_codes WHERE user_id = ?', u.id)
+    if (!c || c.expires_at < nowIso() || c.attempts >= 5) return bad()
+    const code = String(body.code || '').replace(/\D/g, '')
+    if (!safeEqual(await sha256(u.id + ':' + code), c.code_hash)) {
+      await run(env.DB, 'UPDATE confirm_codes SET attempts = attempts + 1 WHERE user_id = ?', u.id)
+      return bad()
+    }
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM confirm_codes WHERE user_id = ?').bind(u.id), // un solo uso
+      env.DB.prepare('UPDATE users SET email_confirmed_at = coalesce(email_confirmed_at, ?), last_sign_in_at = ? WHERE id = ?').bind(nowIso(), nowIso(), u.id),
+    ])
+    const fresh = await first(env.DB, 'SELECT * FROM users WHERE id = ?', u.id)
+    const cookie = await newSession(env, req, u.id)
+    return json({ user: userJson(fresh) }, 200, { 'Set-Cookie': cookie })
   }
 
   // Enlace del email: confirma la cuenta o abre la sesión para crear una contraseña nueva

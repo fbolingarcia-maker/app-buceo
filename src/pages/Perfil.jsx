@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import DateEcho from '../lib/DateEcho'
 import { supabase, errMsg, siteUrl } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { Link, go } from '../lib/router'
@@ -29,6 +30,7 @@ export default function Perfil() {
   const [centerForm, setCenterForm] = useState({ name: '', phone: '' })
   const [openCenter, setOpenCenter] = useState(false)
   const [msg, setMsg] = useState({})
+  const [logCount, setLogCount] = useState(null) // inmersiones en la bitácora, para proponerlas como «inmersiones registradas»
   // Secciones del perfil (#/perfil?ver=datos|buceo|cuenta) para no tener una sola página larguísima
   const [ver, setVer] = useState(() => hashParam('ver') || 'datos')
   const pick = (v) => { setVer(v); setMsg({}); history.replaceState(null, '', window.location.pathname + '#/perfil?ver=' + v) }
@@ -58,6 +60,7 @@ export default function Perfil() {
     setCerts(data || [])
   }, [diver])
   useEffect(() => { loadCerts() }, [loadCerts])
+  useEffect(() => { if (diver && !isCenter) supabase.from('dive_logs').select('id').eq('diver_id', diver.id).then(({ data }) => setLogCount((data || []).length)) }, [diver, isCenter])
 
   const note = (k, ok, text) => setMsg({ [k]: { ok, text } })
   const show = (k) => msg[k] && <div className={msg[k].ok ? 'msg ok' : 'msg err'}>{msg[k].text}</div>
@@ -176,8 +179,11 @@ export default function Perfil() {
 
       {tab === 'datos' && (
         <form className="card" onSubmit={saveProfile}>
+          {!isCenter && <h3 className="form-h">{t('Sobre ti')}</h3>}
           <div className="field"><label htmlFor="perfil-1">{t('Nombre')}</label><input id="perfil-1" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} required /></div>
-          <div className="field"><label htmlFor="perfil-3">{t('Inmersiones registradas')}</label><input id="perfil-3" type="number" inputMode="numeric" min="0" value={form.logged_dives} onChange={(e) => setForm({ ...form, logged_dives: e.target.value })} style={{ maxWidth: 160 }} /></div>
+          <div className="field"><label htmlFor="perfil-3">{t('Inmersiones registradas')}</label><input id="perfil-3" type="number" inputMode="numeric" min="0" value={form.logged_dives} onChange={(e) => setForm({ ...form, logged_dives: e.target.value })} style={{ maxWidth: 160 }} />
+            {logCount > 0 && logCount > (+form.logged_dives || 0) && <span className="small muted hint">{t('Tu bitácora tiene {n} inmersiones.', { n: logCount })} <button type="button" className="linkish" onClick={() => setForm({ ...form, logged_dives: String(logCount) })}>{t('Usar {n}', { n: logCount })}</button></span>}
+          </div>
           <div className="field" role="group" aria-labelledby="perfil-2">
             <label id="perfil-2">{t('Idiomas que hablas')}</label>
             <div className="chips wrapc">
@@ -192,6 +198,7 @@ export default function Perfil() {
             <div className="field"><label htmlFor="perfil-4">{t('País')}</label><input id="perfil-4" maxLength={60} autoComplete="country-name" placeholder={t('p. ej. España')} value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} /></div>
             <div className="field"><label htmlFor="perfil-5">{t('Sobre ti')} <span className="muted small" style={{ fontWeight: 400 }}>({form.bio.length}/160)</span></label><textarea id="perfil-5" rows="2" maxLength={160} placeholder={t('p. ej. Me encantan los tiburones ballena y la fotografía submarina')} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} />
             </div>
+            <h3 className="form-h">{t('Avisos y privacidad')}</h3>
             <fieldset className="subform">
               <legend><b>{t('Avisos de última hora')}</b><span className="small muted">{t('Te escribimos cuando un centro de estos destinos tenga plazas libres para mañana o pasado (a veces con descuento).')}</span></legend>
               <div className="row wrap" style={{ gap: 6, marginBottom: 6 }}>
@@ -200,7 +207,7 @@ export default function Perfil() {
                 ))}
                 {form.alert_destinations.length === 0 && <span className="small muted">{t('Ningún destino')}</span>}
               </div>
-              {form.alert_destinations.length < 5 && <DestinoSelect value="" onChange={(name) => name && !form.alert_destinations.includes(name) && setForm({ ...form, alert_destinations: [...form.alert_destinations, name] })} />}
+              {form.alert_destinations.length < 5 && <DestinoSelect label={t('Añadir un destino a tus avisos')} value="" onChange={(name) => name && !form.alert_destinations.includes(name) && setForm({ ...form, alert_destinations: [...form.alert_destinations, name] })} />}
             </fieldset>
             <label className="check field"><input type="checkbox" checked={form.seeks_buddy} onChange={(e) => setForm({ ...form, seeks_buddy: e.target.checked })} /> {t('Busco compañero (buddy) de buceo')}</label>
             <label className="check field"><input type="checkbox" checked={form.show_on_trips} onChange={(e) => setForm({ ...form, show_on_trips: e.target.checked })} />
@@ -255,7 +262,7 @@ export default function Perfil() {
                 <div className="field"><label htmlFor="perfil-fin">{t('Aletas')}</label><input id="perfil-fin" maxLength={12} placeholder={t('p. ej. 42')} value={form.fin_size} onChange={(e) => setForm({ ...form, fin_size: e.target.value })} /></div>
               </div>
               <div className="grid2">
-                <div className="field"><label htmlFor="perfil-ld">{t('Última inmersión')}</label><input id="perfil-ld" type="date" max={manilaDate()} value={form.last_dive_date} onChange={(e) => setForm({ ...form, last_dive_date: e.target.value })} /></div>
+                <div className="field"><label htmlFor="perfil-ld">{t('Última inmersión')}</label><input id="perfil-ld" type="date" max={manilaDate()} value={form.last_dive_date} onChange={(e) => setForm({ ...form, last_dive_date: e.target.value })} /><DateEcho date={form.last_dive_date} /></div>
                 <label className="check field" style={{ alignSelf: 'end' }}><input type="checkbox" checked={form.nitrox} onChange={(e) => setForm({ ...form, nitrox: e.target.checked })} /> {t('Tengo certificación nitrox')}</label>
               </div>
               <div className="field">
@@ -265,7 +272,7 @@ export default function Perfil() {
               </div>
               <div className="grid2">
                 <div className="field"><label htmlFor="perfil-ins">{t('Seguro de buceo')}</label><input id="perfil-ins" maxLength={60} placeholder={t('p. ej. DAN')} value={form.insurance_provider} onChange={(e) => setForm({ ...form, insurance_provider: e.target.value })} /></div>
-                <div className="field"><label htmlFor="perfil-insx">{t('Válido hasta')}</label><input id="perfil-insx" type="date" value={form.insurance_expiry} onChange={(e) => setForm({ ...form, insurance_expiry: e.target.value })} /></div>
+                <div className="field"><label htmlFor="perfil-insx">{t('Válido hasta')}</label><input id="perfil-insx" type="date" value={form.insurance_expiry} onChange={(e) => setForm({ ...form, insurance_expiry: e.target.value })} /><DateEcho date={form.insurance_expiry} /></div>
               </div>
             </fieldset>
             {show('p')}

@@ -6,7 +6,7 @@ import { supabase, errMsg } from './supabase'
 import { t, getLang } from './i18n'
 import { php, dateTime } from './format'
 import Icon from './Icon'
-import { Bell, BellOff, Download, Minus, Plus, Send, Star, WifiOff, Plane, Award, MessageCircle } from 'lucide-react'
+import { Bell, BellOff, Download, Minus, Plus, Send, Star, WifiOff, Plane, Award, MessageCircle, ChevronDown } from 'lucide-react'
 
 // ── Moneda: el cobro es en pesos; se muestra al lado un aproximado en la moneda del buceador ──
 const CUR_KEY = 'ds_cur'
@@ -166,8 +166,8 @@ export function TripChat({ tripId, open: startOpen = false }) {
   }
   return (
     <details className="card chat" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary><Icon icon={MessageCircle} size={18} /> <b>{t('Chat de la salida')}</b> {msgs?.length > 0 && <span className="pill small">{msgs.length}</span>}</summary>
-      <p className="small muted" style={{ margin: '6px 0 8px' }}>{t('Con el centro y los buceadores de esta salida: punto de encuentro, horarios, compartir transporte.')}</p>
+      <summary><Icon icon={MessageCircle} size={18} /> <b>{t('Chat del grupo')}</b> {msgs?.length > 0 && <span className="pill small">{msgs.length}</span>}</summary>
+      <p className="small muted" style={{ margin: '6px 0 8px' }}>{t('Lo leen el centro y todos los buceadores de esta salida: punto de encuentro, horarios, compartir transporte. Para algo privado, usa «Mensajes con el centro».')}</p>
       <div className="chat-list" aria-live="polite">
         {msgs === null ? <p className="small muted">{t('Cargando…')}</p> : msgs.length === 0 ? <p className="small muted">{t('Aún no hay mensajes.')}</p>
           : msgs.map((m) => (
@@ -187,6 +187,22 @@ export function TripChat({ tripId, open: startOpen = false }) {
   )
 }
 
+// Menú «Más»: las acciones secundarias de una tarjeta, para que la principal destaque (una acción principal por tarjeta)
+export function MoreMenu({ label, children }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const close = (e) => { if (ref.current?.open && !ref.current.contains(e.target)) ref.current.open = false }
+    document.addEventListener('click', close)
+    return () => document.removeEventListener('click', close)
+  }, [])
+  return (
+    <details className="more" ref={ref}>
+      <summary className="btn small ghost">{label || t('Más')}<Icon icon={ChevronDown} size={16} /></summary>
+      <div className="more-menu" onClick={(e) => { if (e.target.closest('button, a') && !e.target.closest('[data-keep]')) ref.current.open = false }}>{children}</div>
+    </details>
+  )
+}
+
 // ── Reseñas del centro ──
 export const Stars = ({ n }) => <span className="stars-static" aria-label={t('{n} de 5', { n })}>{[1, 2, 3, 4, 5].map((i) => <Icon key={i} icon={Star} size={14} fill={i <= Math.round(n) ? 'currentColor' : 'none'} />)}</span>
 export function CenterReviews({ centerId, staff = false, limit = 5 }) {
@@ -199,7 +215,9 @@ export function CenterReviews({ centerId, staff = false, limit = 5 }) {
   if (!d.count) return staff ? <p className="small muted">{t('Aún no tienes reseñas. Los buceadores pueden valorar el centro después de cada salida.')}</p> : null
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <div className="row" style={{ gap: 8, alignItems: 'center' }}><b className="big data">{d.avg}</b><Stars n={d.avg} /><span className="small muted">{d.count === 1 ? t('1 reseña') : t('{n} reseñas', { n: d.count })}</span></div>
+      {staff
+        ? <div className="row" style={{ gap: 8, alignItems: 'center' }}><b className="big data">{d.avg}</b><Stars n={d.avg} /><span className="small muted">{d.count === 1 ? t('1 reseña') : t('{n} reseñas', { n: d.count })}</span></div>
+        : <div className="small muted">{d.count === 1 ? t('1 reseña con comentario') : t('{n} reseñas con comentario', { n: d.count })}</div>}
       {d.reviews.map((r) => (
         <div key={r.id} className="review">
           <div className="row between"><b className="small">{r.author}</b><Stars n={r.rating} /></div>

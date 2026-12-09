@@ -5,6 +5,7 @@ import { Link, go } from '../lib/router'
 import { levelName, levelRank, sourceName, manilaDate, addDays, dayLabel, dateTime, time, php } from '../lib/format'
 import { seatsSummary, holds, hashParam, TRIP_SELECT } from '../lib/centro'
 import { downloadCsv } from '../lib/csv'
+import { monthClose } from '../lib/accounting'
 import { t } from '../lib/i18n'
 import { norm } from '../lib/geo'
 import Icon from '../lib/Icon'
@@ -34,7 +35,7 @@ function periodRange(p, today) {
   return [firstOfMonth(today), firstOfMonth(today, 1)]
 }
 const PERIODS = [['month', 'Este mes'], ['last', 'Mes pasado'], ['30', 'Últimos 30 días'], ['next', 'Próximos 30 días'], ['year', 'Este año']]
-const VIEWS = [['resumen', 'Resumen'], ['cobros', 'Cobros pendientes'], ['clientes', 'Clientes'], ['movimientos', 'Movimientos']]
+const VIEWS = [['resumen', 'Resumen'], ['cobros', 'Cobros pendientes'], ['clientes', 'Clientes'], ['movimientos', 'Movimientos'], ['contabilidad', 'Contabilidad']]
 
 export default function CentroInformes() {
   const [view, setView] = useState(() => hashParam('ver') || 'resumen')
@@ -49,6 +50,7 @@ export default function CentroInformes() {
       {view === 'cobros' && <Cobros />}
       {view === 'clientes' && <Clientes />}
       {view === 'movimientos' && <Movimientos />}
+      {view === 'contabilidad' && <Contabilidad />}
     </>
   )
 }
@@ -169,7 +171,7 @@ function Resumen({ onPick }) {
             {r.commissionVat > 0 && <div className="row between"><span>{t('IVA de la comisión (12 %)')}</span><b>{php(r.commissionVat)}</b></div>}
             <div className="row between"><span className="muted">{t('Ya descontada del pago online')}</span><span>{php(r.retained)}</span></div>
             {r.commission + r.commissionVat > r.retained && <div className="row between"><span className="muted">{t('Pendiente de liquidar')}</span><span>{php(r.commission + r.commissionVat - r.retained)}</span></div>}
-            <span className="muted">{t('La comisión se descuenta del pago que el buceador hace en la app al reservar (la señal ya la cubre), así que lo que te paga en efectivo en el centro es íntegro para ti. La comisión de la pasarela de pago va aparte. Las salidas que cancelas no pagan comisión.')} <Link to="/centro/ajustes">{t('Tu enlace de reservas')}</Link></span>
+            <span className="muted">{t('La comisión se descuenta del pago que el buceador hace en la app al reservar (la señal ya la cubre), así que lo que te paga en efectivo en el centro es íntegro para ti. La comisión de la pasarela de pago va aparte. Las salidas que cancelas no pagan comisión.')} <Link to="/centro/ajustes?ver=canal">{t('Tu enlace de reservas')}</Link></span>
           </div>
 
           <h2>{t('Dinero recibido en el periodo')}</h2>
@@ -436,6 +438,117 @@ function Movimientos() {
           )}
         </>
       )}
+    </>
+  )
+}
+
+// ---------- Contabilidad: cierre mensual y transferencias de los pagos en la app ----------
+// Por mes de la salida (fecha del servicio). Pagos en la app = los que cobra DivingSlot por la pasarela (tarjeta, GCash…);
+// de ellos se descuentan la comisión y su IVA y lo que se devolvió al buceador; el resto es del centro y DivingSlot se lo
+// transfiere el día del mes siguiente que fija en app_config.payout_day (si aún no lo ha fijado, se dice).
+const monthLabel = (ym) => dayLabel(ym + '-01', { month: 'long', year: 'numeric' })
+
+function Contabilidad() {
+  const { center } = useAuth()
+  const today = manilaDate()
+  const months = Array.from({ length: 12 }, (_, i) => firstOfMonth(today, -i).slice(0, 7))
+  const [ym, setYm] = useState(months[1])
+  const [data, setData] = useState(null)
+  const [past, setPast] = useState(null)
+  const [payoutDay, setPayoutDay] = useState(null)
+  const [error, setError] = useState('')
+
+  // Un mes cualquiera: líneas por reserva para el detalle y el CSV
+  useEffect(() => {
+    setData(null)
+    const from = ym + '-01', to = firstOfMonth(from, 1)
+    load(from, to).then(setData).catch((e) => setError(errMsg(e)))
+  }, [center.id, ym]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Calendario: los últimos 6 meses cerrados y el actual
+  useEffect(() => {
+    const from = firstOfMonth(today, -5), to = firstOfMonth(today, 1)
+    load(from, to).then((d) => {
+      const by = {}
+      for (const l of d.lines) { const k = dayOf(l.tr.departs_at).slice(0, 7); (by[k] ||= []).push(l) }
+      setPast(Array.from({ length: 6 }, (_, i) => firstOfMonth(today, -i).slice(0, 7)).map((k) => {
+        const ls = by[k] || []
+        return { ym: k, online: ls.reduce((s, l) => s + l.online, 0), retained: ls.reduce((s, l) => s + l.retained, 0), refund: ls.reduce((s, l) => s + l.refund, 0), toCentre: ls.reduce((s, l) => s + l.toCentre, 0) }
+      }))
+    }).catch(() => setPast([]))
+    supabase.from('app_config').select('value').eq('key', 'payout_day').maybeSingle().then(({ data }) => setPayoutDay(+data?.value || null))
+  }, [center.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function load(from, to) {
+    const { data: trips, error } = await supabase.from('trips').select(TRIP_SELECT).eq('center_id', center.id).neq('status', 'draft')
+      .gte('departs_at', iso(from)).lt('departs_at', iso(to)).order('departs_at')
+    if (error) throw error
+    const ids = (trips || []).flatMap((tr) => (tr.bookings || []).map((b) => b.id))
+    let pays = []
+    for (let i = 0; i < ids.length; i += 80) {
+      const { data: p, error: e2 } = await supabase.from('payments').select('booking_id, amount_php, method').eq('status', 'paid').in('booking_id', ids.slice(i, i + 80))
+      if (e2) throw e2
+      pays = pays.concat(p || [])
+    }
+    return monthClose(trips || [], pays)
+  }
+
+  const payoutDate = (k) => payoutDay ? dayLabel(firstOfMonth(k + '-01', 1).slice(0, 8) + String(payoutDay).padStart(2, '0'), { day: 'numeric', month: 'short', year: 'numeric' }) : null
+  const thisMonth = today.slice(0, 7)
+
+  function exportCsv() {
+    const rows = data.lines.map((l) => [
+      dayOf(l.tr.departs_at), time(l.tr.departs_at), l.b.id.slice(0, 8), clientName(l.b), sourceName(l.b.source), l.b.channel === 'direct' ? t('Tu enlace') : l.b.source === 'app' ? 'DivingSlot' : '',
+      l.b.seats, t(l.tr.status === 'cancelled_weather' ? 'Cancelada por meteo' : l.b.status === 'confirmed' ? 'Confirmada' : 'Cancelada'),
+      l.amount, l.online, l.cash, l.moved, l.commission, l.vat, l.retained, l.refund, l.toCentre,
+    ])
+    rows.push([t('Total'), '', '', '', '', '', '', '', data.amount, data.online, data.cash, data.moved, data.commission, data.vat, data.retained, data.refund, data.toCentre])
+    downloadCsv('divingslot-contabilidad-' + ym + '.csv',
+      [t('Fecha'), t('Hora'), t('Reserva'), t('Cliente'), t('Origen'), t('Canal'), t('Plazas'), t('Estado'), t('Importe'), t('Cobrado en la app'), t('Cobrado en el centro'),
+        t('Traspasado entre reservas'), t('Comisión DivingSlot'), t('IVA de la comisión'), t('Comisión descontada'), t('Reembolsado'), t('A transferir al centro')], rows)
+  }
+
+  return (
+    <>
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <select value={ym} onChange={(e) => setYm(e.target.value)} style={{ width: 'auto', marginBottom: 12 }} aria-label={t('Mes')}>
+          {months.map((m) => <option key={m} value={m}>{monthLabel(m)}{m === thisMonth ? ' · ' + t('en curso') : ''}</option>)}
+        </select>
+        {data?.lines.length > 0 && <button className="btn small ghost" style={{ marginBottom: 12 }} onClick={exportCsv}>{t('Descargar para tu gestoría (CSV)')}</button>}
+      </div>
+      {error && <div className="msg err" role="alert">{error}</div>}
+      {!data ? <p className="muted">{t('Cargando…')}</p> : (
+        <div className="card stack small">
+          <div className="row between"><span className="muted">{t('Facturado (salidas del mes)')}</span><b>{php(data.amount)}</b></div>
+          <div className="row between"><span className="muted">{t('Cobrado en la app')}</span><span>{php(data.online)}</span></div>
+          <div className="row between"><span className="muted">{t('Cobrado en el centro')}</span><span>{php(data.cash)}</span></div>
+          <div className="row between"><span className="muted">{t('Comisión DivingSlot')}{data.vat > 0 ? ' + ' + t('IVA') : ''}</span><span>{php(data.commission + data.vat)}</span></div>
+          {data.refund > 0 && <div className="row between"><span className="muted">{t('Reembolsado a buceadores')}</span><span>{php(data.refund)}</span></div>}
+          <div className="row between" style={{ borderTop: '1px solid var(--line)', paddingTop: 6 }}><span><b>{t('A transferir al centro')}</b></span><b>{php(data.toCentre)}</b></div>
+          {data.pendingCommission > 0 && <div className="row between"><span className="muted">{t('Comisión pendiente de liquidar')}</span><span>{php(data.pendingCommission)}</span></div>}
+          <span className="muted">{t('Por fecha de la salida. «A transferir» son los pagos en la app menos la comisión y lo devuelto; lo cobrado en el centro ya es tuyo. El CSV trae una línea por reserva para tu gestoría.')}</span>
+        </div>
+      )}
+
+      <h2>{t('Calendario de transferencias')}</h2>
+      <div className="card" style={{ padding: 0 }}>
+        {!past ? <p className="muted" style={{ padding: 12 }}>{t('Cargando…')}</p> : (
+          <table>
+            <thead><tr><th style={{ paddingLeft: 12 }}>{t('Salidas de')}</th><th style={{ textAlign: 'right' }}>{t('A transferir')}</th><th style={{ paddingRight: 12 }}>{t('Fecha prevista')}</th></tr></thead>
+            <tbody>
+              {past.map((m) => (
+                <tr key={m.ym}>
+                  <td style={{ paddingLeft: 12 }}>{monthLabel(m.ym)}{m.ym === thisMonth && <div className="tiny muted">{t('mes en curso')}</div>}</td>
+                  <td style={{ textAlign: 'right' }}><b>{php(m.toCentre)}</b></td>
+                  <td className="small" style={{ paddingRight: 12 }}>{m.toCentre > 0 ? (payoutDate(m.ym) || t('por acordar')) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <p className="small muted">{payoutDay
+        ? t('DivingSlot te transfiere lo cobrado en la app de las salidas de cada mes el día {d} del mes siguiente.', { d: payoutDay })
+        : t('DivingSlot aún no ha fijado el día de transferencia: te lo confirmará antes de empezar a cobrar pagos reales.')}</p>
     </>
   )
 }

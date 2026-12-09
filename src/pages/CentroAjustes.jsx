@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { AGENCIES } from '../lib/agencies'
@@ -12,31 +12,65 @@ import { CenterPhoto } from '../lib/photos'
 import { CanalPropio, Extras, GreenFins, Packs } from '../lib/centroExtras'
 import { TeamSection, WidgetSection } from '../lib/comunidad'
 import { CenterGuideRatings } from '../lib/guides'
+import { WaiverSettings } from '../lib/waiver'
+import { hashParam } from '../lib/centro'
+import { TripTemplates } from '../lib/templates'
 
+// «Mi centro» por secciones (#/centro/ajustes?ver=perfil|reservas|equipo|canal): antes era una sola página de 5.500 px
+// con doce bloques. Cada bloque guarda por su cuenta; la ficha avisa si se sale con cambios sin guardar.
+const SECTIONS = [['perfil', 'Ficha del centro'], ['reservas', 'Salidas y reservas'], ['equipo', 'Equipo'], ['canal', 'Vender en tu web']]
 export default function CentroAjustes() {
   const { center, refresh, readOnly, user } = useAuth()
+  const [ver, setVer] = useState(() => (SECTIONS.some(([k]) => k === hashParam('ver')) ? hashParam('ver') : 'perfil'))
+  const dirty = useRef(false)
+  useEffect(() => {
+    const on = () => { const v = hashParam('ver'); if (v && SECTIONS.some(([k]) => k === v)) setVer(v) }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  const pick = (v) => {
+    if (v === ver) return
+    if (dirty.current && !window.confirm(t('Tienes cambios sin guardar en la ficha del centro. ¿Salir sin guardar?'))) return
+    dirty.current = false
+    setVer(v); history.replaceState(null, '', window.location.pathname + '#/centro/ajustes?ver=' + v); window.scrollTo(0, 0)
+  }
   return (
     <>
       <h1>{t('Mi centro')}</h1>
-      <h2>{t('Foto del centro')}</h2>
-      <CenterPhoto center={center} uid={user?.id} refresh={refresh} readOnly={readOnly} />
-      <h2 id="equipo">{t('Equipo')}</h2>
-      <TeamSection center={center} readOnly={readOnly} />
-      {!readOnly && <CenterGuideRatings centerId={center.id} staff />}
-      <h2>{t('Tu enlace de reservas')}</h2>
-      <CanalPropio center={center} />
-      <h2>{t('Widget de reservas para tu web')}</h2>
-      <WidgetSection center={center} />
-      <h2>{t('Extras al reservar')}</h2>
-      <Extras center={center} readOnly={readOnly} />
-      <h2>{t('Bonos para varios días')}</h2>
-      <Packs center={center} readOnly={readOnly} />
-      <h2>{t('Barcos y plazas')}</h2>
-      <Barcos center={center} />
-      <h2>{t('Datos del centro')}</h2>
-      <Datos center={center} refresh={refresh} />
-      <h2>{t('Green Fins y prácticas ecológicas')}</h2>
-      <GreenFins center={center} refresh={refresh} readOnly={readOnly} />
+      <div className="seg settings-nav" role="tablist" aria-label={t('Secciones de Mi centro')}>
+        {SECTIONS.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={ver === k} className={ver === k ? 'on' : ''} onClick={() => pick(k)}>{t(n)}</button>)}
+      </div>
+      {ver === 'perfil' && <>
+        <h2>{t('Datos del centro')}</h2>
+        <Datos center={center} refresh={refresh} onDirty={(d) => { dirty.current = d }} />
+        <h2>{t('Foto del centro')}</h2>
+        <CenterPhoto center={center} uid={user?.id} refresh={refresh} readOnly={readOnly} />
+        <h2>{t('Green Fins y prácticas ecológicas')}</h2>
+        <GreenFins center={center} refresh={refresh} readOnly={readOnly} />
+      </>}
+      {ver === 'reservas' && <>
+        <h2>{t('Barcos y plazas')}</h2>
+        <Barcos center={center} />
+        <h2>{t('Plantillas de salida')}</h2>
+        <TripTemplates center={center} readOnly={readOnly} />
+        <h2>{t('Extras al reservar')}</h2>
+        <Extras center={center} readOnly={readOnly} />
+        <h2>{t('Bonos para varios días')}</h2>
+        <Packs center={center} readOnly={readOnly} />
+        <h2 id="descargo">{t('Descargo de responsabilidad')}</h2>
+        {readOnly ? <p className="muted small">{t('Solo lo ve el equipo del centro.')}</p> : <WaiverSettings centerId={center.id} centerName={center.name} />}
+      </>}
+      {ver === 'equipo' && <>
+        <h2 id="equipo">{t('Equipo')}</h2>
+        <TeamSection center={center} readOnly={readOnly} />
+        {!readOnly && <CenterGuideRatings centerId={center.id} staff />}
+      </>}
+      {ver === 'canal' && <>
+        <h2>{t('Tu enlace de reservas')}</h2>
+        <CanalPropio center={center} />
+        <h2>{t('Widget de reservas para tu web')}</h2>
+        <WidgetSection center={center} />
+      </>}
     </>
   )
 }
@@ -104,7 +138,7 @@ function LangPicker({ label, value, onChange }) {
   )
 }
 
-function Datos({ center, refresh }) {
+function Datos({ center, refresh, onDirty }) {
   const [f, setF] = useState({
     name: center.name || '', phone: center.phone || '', gcash_number: center.gcash_number || '',
     default_divers_per_guide: center.default_divers_per_guide || 4, locality: center.locality || '', website: center.website || '',
@@ -124,6 +158,15 @@ function Datos({ center, refresh }) {
   }
   const [msg, setMsg] = useState(null)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const [saved, setSaved] = useState(() => JSON.stringify(f))
+  const dirty = JSON.stringify(f) !== saved
+  useEffect(() => {
+    onDirty?.(dirty)
+    if (!dirty) return
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, onDirty])
   async function save(e) {
     e.preventDefault()
     const { error } = await supabase.from('centers').update({
@@ -131,7 +174,7 @@ function Datos({ center, refresh }) {
       default_divers_per_guide: +f.default_divers_per_guide, ...(gps ? { location_precision: 'exacta' } : {}),
     }).eq('id', center.id)
     setMsg(error ? { ok: false, text: errMsg(error) } : { ok: true, text: t('Datos guardados') })
-    if (!error) refresh()
+    if (!error) { setSaved(JSON.stringify(f)); refresh() }
   }
   return (
     <form className="card" onSubmit={save}>
@@ -139,7 +182,7 @@ function Datos({ center, refresh }) {
       <div className="grid2">
         <div className="field"><label htmlFor="centroajustes-2">{t('Teléfono / WhatsApp')}</label><input id="centroajustes-2" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={set('phone')} /></div>
         <div className="field"><label htmlFor="centroajustes-3">{t('Nº GCash')}</label><input id="centroajustes-3" value={f.gcash_number} onChange={set('gcash_number')} /></div>
-        <div className="field"><label>{t('Destino')}</label><DestinoSelect value={f.destination} onChange={(name, d) => setF((x) => ({
+        <div className="field"><label htmlFor="aj-dest">{t('Destino')}</label><DestinoSelect id="aj-dest" value={f.destination} onChange={(name, d) => setF((x) => ({
           ...x, destination: name, province: d?.province || '',
           ...(x.lat == null && d ? { lat: d.lat, lng: d.lng } : {}),
         }))} /></div>
@@ -170,7 +213,10 @@ function Datos({ center, refresh }) {
         <p className="small muted" style={{ margin: '6px 0 0' }}>{t('Hazlo desde el centro para que los buceadores te encuentren cerca.')}</p>
       </div>
       {msg && <div className={msg.ok ? 'msg ok' : 'msg err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</div>}
-      <button className="btn">{t('Guardar')}</button>
+      <div className={'sticky-save' + (dirty ? ' dirty' : '')}>
+        {dirty && <span className="small"><b>{t('Cambios sin guardar')}</b></span>}
+        <button className="btn">{t('Guardar')}</button>
+      </div>
     </form>
   )
 }

@@ -6,15 +6,17 @@ import { BOOKING_STATUS, dateTime, php, manilaDate } from '../lib/format'
 import { t } from '../lib/i18n'
 import Icon from '../lib/Icon'
 import { calendarFile } from '../lib/ics'
-import { CalendarPlus, Check, Share2, X, Navigation, MessageCircle, Clock, MessageSquare } from 'lucide-react'
+import { CalendarPlus, CalendarClock, Check, Share2, X, Navigation, MessageCircle, Clock, MessageSquare } from 'lucide-react'
 import { PendingBuddyRatings } from '../lib/buddy'
 import { PendingGuideRatings } from '../lib/guides'
 import { DanCard, SeaChip, extraName } from '../lib/extras'
-import { NoFlyBanner, ReviewForm, TripChat, InstallButton } from '../lib/plus'
+import { NoFlyBanner, ReviewForm, TripChat, InstallButton, MoreMenu } from '../lib/plus'
+import { RefundLine, refundIfCancelled } from '../lib/policy'
+import { WaiverSign } from '../lib/waiver'
 import { useChatUnread } from '../lib/chatUnread'
 import { PayBox, fnError, holdEnd } from '../lib/pay'
 import { CheckinPass } from '../lib/comunidad'
-import { RebookChoice, RebookResult } from '../lib/rebook'
+import { RebookChoice, RebookResult, ChangeBooking } from '../lib/rebook'
 
 function addToCalendar(b) {
   const a = document.createElement('a')
@@ -113,6 +115,7 @@ export default function Reservas() {
   const [waits, setWaits] = useState([])
   const [reviews, setReviews] = useState({})
   const [chatFor, setChatFor] = useState(null)
+  const [changeFor, setChangeFor] = useState(null) // reserva que se está cambiando de fecha o plazas
   // Enlace del email de cancelación: #/reservas?elegir=<reserva> abre directamente la lista de otros días
   const [elegir] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] || '').get('elegir'))
   const unread = useChatUnread()
@@ -120,7 +123,7 @@ export default function Reservas() {
   const load = useCallback(async () => {
     if (!diver) return
     const { data, error } = await supabase.from('bookings')
-      .select('*, trips(departs_at, num_dives, status, cancel_reason, cancel_note, centers(name, phone, destination, locality, lat, lng), boats(name, show_to_divers)), booking_extras(name, qty, price_php)')
+      .select('*, trips(center_id, departs_at, num_dives, status, cancel_reason, cancel_note, centers(name, phone, destination, locality, lat, lng), boats(name, show_to_divers)), booking_extras(name, qty, price_php)')
       .eq('diver_id', diver.id).order('created_at', { ascending: false })
     if (error) setError(errMsg(error))
     setList(data || [])
@@ -193,6 +196,9 @@ export default function Reservas() {
   const done = past.filter((b) => b.status === 'confirmed').map((b) => new Date(b.trips.departs_at).getTime() + (b.trips.num_dives || 2) * 1.5 * 36e5).filter((x) => x <= now)
   const lastEnd = done.length ? new Date(Math.max(...done)).toISOString() : null
 
+  // Cambiar fecha o plazas: reservas confirmadas en la app, hasta 24 h antes (como la cancelación gratis)
+  const canChange = (b) => b.status === 'confirmed' && b.source === 'app' && !b.refund_choice && new Date(b.trips?.departs_at) - now >= 24 * 36e5
+  const showMsgs = (b) => unread.bookings[b.id] > 0 || new Date(b.trips?.departs_at) > now - 30 * 864e5
   const card = (b) => {
     const minsLeft = Math.ceil((holdEnd(b) - now) / 60000)
     const expired = b.status === 'pending_payment' && minsLeft <= 0
@@ -223,7 +229,7 @@ export default function Reservas() {
             {t('Pagado {amount}', { amount: php(b.paid_php) })}{balance > 0 && active ? <> · <b>{t('pendiente {amount}', { amount: php(balance) })}</b></> : ' · ' + t('todo pagado')}
           </div>
         )}
-        {b.rebooked_from && <div className="small muted" style={{ marginTop: 4 }}>{t('Cambiada desde una salida que el centro canceló')}</div>}
+        {b.rebooked_from && (() => { const src = list.find((x) => x.id === b.rebooked_from); return <div className="small muted" style={{ marginTop: 4 }}>{src?.status === 'cancelled_by_diver' ? t('Cambiada por ti desde el {date}', { date: dateTime(src.trips?.departs_at) }) : t('Cambiada desde una salida que el centro canceló')}</div> })()}
         {choosing(b) ? (
           <RebookChoice b={b} startOpen={elegir === b.id} onDone={(m) => { setInfo(m); load() }} />
         ) : b.trips?.status === 'cancelled_weather' ? (
@@ -231,17 +237,12 @@ export default function Reservas() {
             <RebookResult b={b} all={list} />
             {b.refund_choice !== 'rebooked' && <div className="small" style={{ marginTop: 6 }}><Link to="/">{t('Buscar otra salida')}</Link></div>}
           </>
+        ) : b.status === 'cancelled_by_diver' && b.refund_choice === 'rebooked' ? (
+          <div className="msg ok" role="status">
+            {(() => { const nb = list.find((x) => x.id === b.rebooked_to); return nb ? t('Cambiaste esta reserva al {date}.', { date: dateTime(nb.trips?.departs_at) }) : t('Cambiaste esta reserva a otra salida del centro.') })()}
+            {b.refund_php > 0 && <><br />{t('Te devolvemos la diferencia: {amount}.', { amount: php(b.refund_php) })}</>}
+          </div>
         ) : b.refund_php > 0 && <div className="msg ok" role="status">{t('Reembolso: {amount}', { amount: php(b.refund_php) })}</div>}
-        {/* Mensajes privados con el centro (solo el buceador y el centro), hasta 30 días después de la salida */}
-        {(unread.bookings[b.id] > 0 || new Date(b.trips?.departs_at) > now - 30 * 864e5) && (
-          <Link to={'/mensajes/' + b.id} className="btn small ghost" style={{ marginTop: 8, marginRight: 8 }}>
-            <Icon icon={MessageSquare} /> {t('Mensajes con el centro')}{unread.bookings[b.id] > 0 && <span className="badge">{unread.bookings[b.id]}</span>}
-          </Link>
-        )}
-        {active && future && (
-          <button type="button" className="btn small ghost" style={{ marginTop: 8, marginRight: 8 }} onClick={() => setChatFor(chatFor === b.trip_id ? null : b.trip_id)}><Icon icon={MessageCircle} /> {t('Chat de la salida')}</button>
-        )}
-        {chatFor === b.trip_id && <div style={{ marginTop: 8 }}><TripChat tripId={b.trip_id} open /></div>}
         {!future && b.status === 'confirmed' && <ReviewForm booking={b} existing={reviews[b.id]} onDone={() => supabase.rpc('my_reviews').then(({ data }) => setReviews(Object.fromEntries((data || []).map((r) => [r.booking_id, r]))))} />}
         {active && future && diver?.insurance_provider && diver.insurance_expiry && diver.insurance_expiry < manilaDate(b.trips?.departs_at) && (
           <div className="msg warn" role="status">{t('Tu seguro de buceo caduca antes de esta salida.')} <a href="#/perfil?ver=buceo">{t('Actualizar')}</a></div>
@@ -254,22 +255,35 @@ export default function Reservas() {
         )}
         {b.status === 'confirmed' && balance > 0 && future && <PayOnSite b={b} onDone={load} />}
         {active && future && balance > 0 && !b.pay_on_site && <PayBox b={b} mode={mode} onDone={(m, paidId) => { setInfo(m || ''); if (paidId) setJustPaid(paidId); load() }} />}
-        {active && future && (
+        {active && future && b.trips?.center_id && <WaiverSign centerId={b.trips.center_id} bookingId={b.id} centerName={b.trips?.centers?.name} onlyMissing />}
+        {active && future && <RefundLine b={b} departsAt={b.trips.departs_at} />}
+        {/* Una acción principal (pagar, arriba); aquí lo secundario: mensajes privados y QR a la vista, el resto en «Más» */}
+        {(showMsgs(b) || (active && future)) && (
           <div className="bk-actions">
-            {b.status === 'confirmed' && <CheckinPass booking={b} />}
-            {b.status === 'confirmed' && (
-              <button type="button" className="btn small ghost" onClick={() => addToCalendar(b)}><Icon icon={CalendarPlus} /> {t('Añadir al calendario')}</button>
+            {showMsgs(b) && (
+              <Link to={'/mensajes/' + b.id} className="btn small ghost" title={t('Privado: solo tú y el centro')}>
+                <Icon icon={MessageSquare} /> {t('Mensajes con el centro')}{unread.bookings[b.id] > 0 && <span className="badge">{unread.bookings[b.id]}</span>}
+              </Link>
             )}
-            <button type="button" className="btn small ghost" onClick={() => {
-            const h = (new Date(b.trips.departs_at) - now) / 3600000
-            const keep = Math.round(b.amount_php * 0.5)
-            const txt = b.status === 'pending_payment' ? t('¿Cancelar la reserva?')
-              : h >= 24 ? t('¿Cancelar? Se te devolverá todo lo pagado ({amount}).', { amount: php(b.paid_php) })
-              : t('¿Cancelar? Quedan menos de 24 h: el centro se queda el 50 % ({keep}). Se te devolverán {refund}.', { keep: php(keep), refund: php(Math.max(0, b.paid_php - keep)) })
-            if (window.confirm(txt)) cancel(b)
-            }}>{t('Cancelar reserva')}</button>
+            {active && future && b.status === 'confirmed' && <CheckinPass booking={b} />}
+            {active && future && (
+              <MoreMenu>
+                {canChange(b) && <button type="button" className="btn small ghost" onClick={() => setChangeFor(b.id)}><Icon icon={CalendarClock} /> {t('Cambiar fecha o plazas')}</button>}
+                <button type="button" className="btn small ghost" onClick={() => setChatFor(chatFor === b.trip_id ? null : b.trip_id)}><Icon icon={MessageCircle} /> {t('Chat del grupo')}</button>
+                {b.status === 'confirmed' && <button type="button" className="btn small ghost" onClick={() => addToCalendar(b)}><Icon icon={CalendarPlus} /> {t('Añadir al calendario')}</button>}
+                <button type="button" className="btn small ghost danger-text" onClick={() => {
+                  const { refund, keep } = refundIfCancelled(b, b.trips.departs_at, now)
+                  const txt = b.status === 'pending_payment' ? t('¿Cancelar la reserva?')
+                    : !keep ? t('¿Cancelar? Se te devolverá todo lo pagado ({amount}).', { amount: php(b.paid_php) })
+                    : t('¿Cancelar? Quedan menos de 24 h: el centro se queda el 50 % ({keep}). Se te devolverán {refund}.', { keep: php(keep), refund: php(refund) })
+                  if (window.confirm(txt)) cancel(b)
+                }}><Icon icon={X} /> {t('Cancelar reserva')}</button>
+              </MoreMenu>
+            )}
           </div>
         )}
+        {changeFor === b.id && <ChangeBooking b={b} onClose={() => setChangeFor(null)} onDone={(m) => { setChangeFor(null); setInfo(m); load(); window.scrollTo(0, 0) }} />}
+        {chatFor === b.trip_id && <div style={{ marginTop: 8 }}><TripChat tripId={b.trip_id} open /></div>}
       </div>
     )
   }

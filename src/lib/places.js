@@ -103,6 +103,15 @@ export function loadRatings() {
   return ratingsCache
 }
 
+// Una sola nota por centro en toda la app: junta las reseñas de las reservas (center_reviews) y las valoraciones de las
+// inmersiones compartidas con el centro en la bitácora (center_ratings). Devuelve { rating, count } o null.
+export function centerScore(revRating, revCount, log) {
+  const n1 = +revCount || 0, n2 = +(log?.reviews) || 0
+  if (!n1 && !n2) return null
+  const r = ((+revRating || 0) * n1 + (+(log?.rating) || 0) * n2) / (n1 + n2)
+  return { rating: (Math.round(r * 10) / 10).toFixed(1), count: n1 + n2, reviews: n1, logs: n2 }
+}
+
 // Abre la lista de salidas filtrada por un lugar
 export function openTripsIn(place) {
   try { sessionStorage.setItem('place', JSON.stringify(place)); sessionStorage.removeItem('q') } catch {}

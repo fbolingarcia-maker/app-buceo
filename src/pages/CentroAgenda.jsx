@@ -4,9 +4,11 @@ import { useAuth } from '../lib/auth'
 import { Link } from '../lib/router'
 import { SOURCES, sourceName, levelName, TRIP_STATUS, BOOKING_STATUS, manilaDate, addDays, dayRange, dateTime, dayLabel, time, php } from '../lib/format'
 import { seatsSummary, hashParam, TRIP_SELECT } from '../lib/centro'
-import { t } from '../lib/i18n'
+import { t, tIn, localeOf } from '../lib/i18n'
 import { medicalValid, medicalLabel, daysSinceDive } from '../lib/medical'
 import { MedicalButton } from '../lib/medicalForm'
+import { WaiverDocButton } from '../lib/waiver'
+import { useTripGroups, GroupBar, GuidePick } from '../lib/groups'
 import { ManifestSheet, manifestCsv } from '../lib/manifest'
 import { SeaChip, extraName, hasInsurance } from '../lib/extras'
 import { TripChat } from '../lib/plus'
@@ -133,13 +135,14 @@ export default function CentroAgenda() {
       </div>
       <p className="muted small" style={{ marginTop: -4 }}>{dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       {!readOnly && !offline && team.length === 0 && trips?.length > 0 && (
-        <p className="small" style={{ marginTop: -4 }}><Link to="/centro/ajustes">{t('Invita a tus guías en Centro → Equipo')}</Link> {t('para asignarlos a cada salida.')}</p>
+        <p className="small" style={{ marginTop: -4 }}><Link to="/centro/ajustes?ver=equipo">{t('Invita a tus guías en Centro → Equipo')}</Link> {t('para asignarlos a cada salida.')}</p>
       )}
       {offline && <div className="banner" role="status"><span>{t('Sin conexión: ves la copia guardada a las {hora}. Los check-in se guardan y se envían al volver la red.', { hora: time(offline) })}</span></div>}
       {trips === null && <p className="muted">{t('Cargando…')}</p>}
       {trips === false && <div className="msg err" role="alert">{t('No se pudo cargar la agenda.')} <button type="button" className="linkish" onClick={() => { setTrips(null); load() }}>{t('Reintentar')}</button></div>}
       {trips?.length === 0 && <div className="card muted center">{t('No hay salidas este día.')} <Link to="/centro/nueva">{t('Crear una')}</Link></div>}
       {trips && trips.map((tr) => <TripCard readOnly={readOnly} key={tr.id} t={tr} center={center} verified={verified} run={run} busy={busy} defaultOpen={trips.length === 1} offline={!!offline} offlineCheckin={offlineCheckin}
+        tripGuides={tg.filter((g) => g.trip_id === tr.id)}
         guides={<GuideAssign trip={tr} team={team} assigned={tg.filter((g) => g.trip_id === tr.id)} onSaved={loadGuides} readOnly={readOnly} />} />)}
       </>}
       {msg && (
@@ -251,26 +254,33 @@ function WeekView({ centerId, day, today, onPick }) {
 
 // Lo que le falta a una reserva para salir (como la «paperwork» de los programas de centros de buceo):
 // cuestionario médico, pago, seguro y tallas si alquila equipo. Solo reservas de la app con ficha del buceador.
-export function missingFor(b, trip) {
+// wv = descargo del centro para esta salida ({ required, signed: [diver_id] }, de trip_waivers); sin él no se cuenta
+export function missingFor(b, trip, wv) {
   const d = b.divers
   if (!d) return []
   const m = []
+  if (wv?.required && b.diver_id && !wv.signed.includes(b.diver_id)) m.push('waiver')
   if (!noMedical(trip) && !medicalValid(d)) m.push('medical')
   if ((b.paid_php || 0) < (b.amount_php || 0) && !b.pay_on_site) m.push('pay')
   if (!hasInsurance(d)) m.push('insurance')
   if (b.with_gear && !(d.wetsuit_size || d.bcd_size || d.fin_size)) m.push('sizes')
   return m
 }
-const MISSING_LABEL = { medical: 'sin cuestionario médico', pay: 'sin pagar', insurance: 'sin seguro', sizes: 'sin tallas' }
+const MISSING_LABEL = { medical: 'sin cuestionario médico', pay: 'sin pagar', insurance: 'sin seguro', sizes: 'sin tallas', waiver: 'sin descargo firmado' }
 // Mensaje para pedirle al buceador lo que falta (por el chat privado de la reserva; también le llega por email/aviso)
+// En el idioma del buceador (divers.locale), no en el del centro: es él quien lo lee
 function askText(b, trip, miss) {
-  const parts = miss.map((k) => k === 'medical' ? t('el cuestionario médico (se rellena y firma en la app: Perfil → Buceo y salud)')
-    : k === 'pay' ? t('el pago pendiente de {amount}', { amount: php(b.amount_php - (b.paid_php || 0)) })
-    : k === 'insurance' ? t('los datos de tu seguro de buceo (en tu perfil)') : t('tus tallas de equipo (en tu perfil)'))
-  return t('Hola {name}, para la salida del {date} nos falta: {list}. ¡Gracias y nos vemos a bordo!', { name: (b.divers?.full_name || '').split(' ')[0], date: dateTime(trip.departs_at), list: parts.join('; ') })
+  const lang = b.divers?.locale || 'en'
+  const tt = (s, v) => tIn(lang, s, v)
+  const parts = miss.map((k) => k === 'medical' ? tt('el cuestionario médico (se rellena y firma en la app: Perfil → Buceo y salud)')
+    : k === 'pay' ? tt('el pago pendiente de {amount}', { amount: php(b.amount_php - (b.paid_php || 0)) })
+    : k === 'insurance' ? tt('los datos de tu seguro de buceo (en tu perfil)')
+    : k === 'waiver' ? tt('firmar el descargo de responsabilidad del centro (en la app: Reservas)') : tt('tus tallas de equipo (en tu perfil)'))
+  const date = new Date(trip.departs_at).toLocaleString(localeOf(lang), { timeZone: 'Asia/Manila', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return tt('Hola {name}, para la salida del {date} nos falta: {list}. ¡Gracias y nos vemos a bordo!', { name: (b.divers?.full_name || '').split(' ')[0], date, list: parts.join('; ') })
 }
 
-function TripCard({ t: trip, center, verified, run, busy, defaultOpen, offline, offlineCheckin, guides, readOnly }) {
+function TripCard({ t: trip, center, verified, run, busy, defaultOpen, offline, offlineCheckin, guides, tripGuides = [], readOnly }) {
   const [open, setOpen] = useState(defaultOpen)
   const [printing, setPrinting] = useState(false)
   const donePrint = useCallback(() => setPrinting(false), [])
@@ -282,7 +292,15 @@ function TripCard({ t: trip, center, verified, run, busy, defaultOpen, offline, 
   const paidTotal = active.reduce((n, b) => n + (b.paid_php || 0), 0)
   const statusCls = trip.status === 'published' ? 'pill ok' : trip.status === 'draft' ? 'pill warn' : trip.status === 'completed' ? 'pill' : 'pill bad'
   const started = new Date(trip.departs_at) <= new Date()
-  const miss = active.map((b) => [b, missingFor(b, trip)])
+  // Descargo firmado: quién lo tiene (solo si el centro lo pide)
+  const [wv, setWv] = useState(null)
+  useEffect(() => { if (!readOnly && active.some((b) => b.diver_id)) supabase.rpc('trip_waivers', { p_trip: trip.id }).then(({ data }) => setWv(data || null)) // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trip.id, readOnly, active.length])
+  // Grupos por guía: solo con dos o más guías asignados a la salida
+  const grouping = tripGuides.length >= 2 && active.length > 0 && !offline
+  const [groups, setGroups] = useTripGroups(trip.id, grouping && open)
+  const guideOf = grouping ? (b) => tripGuides.find((g) => g.user_id === groups[b.id])?.name || '' : null
+  const miss = active.map((b) => [b, missingFor(b, trip, wv)])
   const ready = miss.filter(([b, m]) => b.divers && !m.length).length, withProfile = miss.filter(([b]) => b.divers).length
   const counts = {}
   for (const [, m] of miss) for (const k of m) counts[k] = (counts[k] || 0) + 1
@@ -356,7 +374,7 @@ function TripCard({ t: trip, center, verified, run, busy, defaultOpen, offline, 
           {active.length > 0 && (
             <div className="row wrap" style={{ gap: 8, margin: '6px 0 4px' }}>
               <button type="button" className="btn small ghost" onClick={() => (printing ? window.print() : setPrinting(true))}>{t('Imprimir manifiesto')}</button>
-              <button type="button" className="btn small ghost" onClick={() => manifestCsv(trip, active)}>{t('Descargar CSV')}</button>
+              <button type="button" className="btn small ghost" onClick={() => manifestCsv(trip, active, guideOf)}>{t('Descargar CSV')}</button>
             </div>
           )}
           {!readOnly && !started && askable.length > 0 && (
@@ -365,7 +383,8 @@ function TripCard({ t: trip, center, verified, run, busy, defaultOpen, offline, 
               <button type="button" className="btn small" disabled={askable.every(([b]) => asked[b.id])} onClick={() => ask(askable.filter(([b]) => !asked[b.id]))}>{t('Pedírselo a todos')}</button>
             </div>
           )}
-          {printing && <ManifestSheet trip={trip} active={active} centerName={center.name} sites={sites} onDone={donePrint} />}
+          {grouping && <GroupBar trip={trip} active={active} guides={tripGuides} map={groups} onChange={setGroups} readOnly={readOnly} run={run} />}
+          {printing && <ManifestSheet trip={trip} active={active} centerName={center.name} sites={sites} onDone={donePrint} guideOf={guideOf} />}
           {active.length === 0 && <p className="muted small">{t('Sin reservas.')}</p>}
           {active.map((b) => (
             <div key={b.id} className="doc-row" style={{ display: 'block' }}>
@@ -377,7 +396,8 @@ function TripCard({ t: trip, center, verified, run, busy, defaultOpen, offline, 
                     {b.divers?.logged_dives ? ' · ' + t('{n} inm.', { n: b.divers.logged_dives }) : ''}
                   </div>
                   {b.divers && <DiverReady d={b.divers} gear={b.with_gear} />}
-                  {!readOnly && b.source === 'app' && b.diver_id && <div className="row wrap booking-links" style={{ gap: '0 14px' }}><Link to={'/centro/mensajes/' + b.id} className="small linkish">{t('Mensajes')}</Link><MedicalButton bookingId={b.id} name={b.divers?.full_name} />{!started && missingFor(b, trip).length > 0 && (asked[b.id] ? <span className="small muted">{t('Pedido')} ✓</span> : <button type="button" className="linkish small" onClick={() => ask([[b, missingFor(b, trip)]])}>{t('Pedir lo que falta')}</button>)}</div>}
+                  {grouping && <GuidePick trip={trip} booking={b} guides={tripGuides} map={groups} onChange={setGroups} readOnly={readOnly} run={run} />}
+                  {!readOnly && b.source === 'app' && b.diver_id && <div className="row wrap booking-links" style={{ gap: '0 14px' }}><Link to={'/centro/mensajes/' + b.id} className="small linkish">{t('Mensajes')}</Link><MedicalButton bookingId={b.id} name={b.divers?.full_name} />{wv?.signed?.includes(b.diver_id) && <WaiverDocButton bookingId={b.id} name={b.divers?.full_name} />}{!started && missingFor(b, trip, wv).length > 0 && (asked[b.id] ? <span className="small muted">{t('Pedido')} ✓</span> : <button type="button" className="linkish small" onClick={() => ask([[b, missingFor(b, trip, wv)]])}>{t('Pedir lo que falta')}</button>)}</div>}
                   {b.booking_extras?.length > 0 && <div className="small muted">{t('Extras')}: {b.booking_extras.map((e) => extraName(e) + (e.qty > 1 ? ' ×' + e.qty : '')).join(', ')}</div>}
                   {b.divers?.certifications?.map((c) => (
                     <div key={c.id} className="small row wrap" style={{ gap: 6 }}>

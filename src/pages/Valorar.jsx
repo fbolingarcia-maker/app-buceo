@@ -86,7 +86,9 @@ function BuddyForm({ tripId, b, startOpen }) {
   const [error, setError] = useState('')
   const first = (b.name || '').split(' ')[0]
   const rated = Object.values(scores).filter((v) => v > 0).length
-  const answered = CRITERIA.every(([k]) => scores[k] != null)
+  // Valoración rápida: un criterio principal (atención al buddy) y «¿Volverías?»; los otros cuatro, opcionales
+  const MAIN = 'awareness'
+  const [more, setMore] = useState(false)
 
   async function send() {
     setBusy(true); setError('')
@@ -122,7 +124,7 @@ function BuddyForm({ tripId, b, startOpen }) {
           <div className="small muted">{[b.level && levelName(b.level), b.dives ? t('{n} inmersiones', { n: b.dives }) : null].filter(Boolean).join(' · ')}</div>
         </div>
       </div>
-      {CRITERIA.map(([k, name, hint]) => (
+      {CRITERIA.filter(([k]) => k === MAIN).map(([k, name, hint]) => (
         <ScaleInput key={k} id={'s-' + b.diver_id + '-' + k} name={name} hint={hint} value={scores[k]} onChange={(v) => setScores({ ...scores, [k]: v })} />
       ))}
       <fieldset className="scale">
@@ -132,11 +134,17 @@ function BuddyForm({ tripId, b, startOpen }) {
           <button type="button" className={again === false ? 'on' : ''} aria-pressed={again === false} onClick={() => setAgain(again === false ? null : false)}>{t('Prefiero que no')}</button>
         </div>
       </fieldset>
+      <details className="fold" open={more} onToggle={(e) => setMore(e.currentTarget.open)} style={{ marginTop: 8 }}>
+        <summary className="small"><b>{t('Valorar más criterios (opcional)')}</b> <span className="muted">· {t('flotabilidad, aire, seguridad y arrecife')}</span></summary>
+        {CRITERIA.filter(([k]) => k !== MAIN).map(([k, name, hint]) => (
+          <ScaleInput key={k} id={'s-' + b.diver_id + '-' + k} name={name} hint={hint} value={scores[k]} onChange={(v) => setScores({ ...scores, [k]: v })} />
+        ))}
+      </details>
       {error && <div className="msg err" role="alert">{error}</div>}
-      <button className="btn block" disabled={busy || !answered || rated === 0} onClick={send} style={{ marginTop: 12 }}>
+      <button className="btn block" disabled={busy || rated === 0} onClick={send} style={{ marginTop: 12 }}>
         {busy ? t('Un momento…') : t('Enviar valoración de {name}', { name: first })}
       </button>
-      {!answered && <p className="small muted" style={{ margin: '6px 0 0' }}>{t('Puntúa cada criterio o marca «No lo vi».')}</p>}
+      {rated === 0 && <p className="small muted" style={{ margin: '6px 0 0' }}>{t('Para enviarla, puntúa al menos un criterio del 1 al 5.')}</p>}
     </section>
   )
 }

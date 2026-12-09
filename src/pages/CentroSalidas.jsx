@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth'
 import { Link } from '../lib/router'
 import { TRIP_STATUS, levelName, manilaDate, addDays, dayLabel, time, php, manilaToIso } from '../lib/format'
 import { seatsSummary, TRIP_SELECT } from '../lib/centro'
+import { MoreMenu } from '../lib/plus'
 import { t, getLang, locale } from '../lib/i18n'
 
 const WEEKDAYS = [['1', 'L'], ['2', 'M'], ['3', 'X'], ['4', 'J'], ['5', 'V'], ['6', 'S'], ['0', 'D']]
@@ -101,20 +102,25 @@ export default function CentroSalidas() {
                   </div>
                   <span className={statusCls}>{TRIP_STATUS[tr.status]}</span>
                 </div>
-                <div className="row wrap" style={{ marginTop: 10 }}>
+                {/* Una acción principal según el estado (publicar, completar o ver el manifiesto); el resto, en «Más» y
+                    «Eliminar» al final del menú, lejos de «Publicar» */}
+                <div className="row wrap" style={{ marginTop: 10, gap: 8 }}>
+                  {tr.status === 'draft' && verified
+                    ? <button className="btn small" onClick={() => run(supabase.from('trips').update({ status: 'published' }).eq('id', tr.id), t('Publicada'))}>{t('Publicar')}</button>
+                    : tr.status === 'published' && new Date(tr.departs_at) < new Date()
+                      ? <button className="btn small" onClick={() => run(supabase.from('trips').update({ status: 'completed' }).eq('id', tr.id), t('Marcada como completada'))}>{t('Marcar completada')}</button>
+                      : <Link to={`/centro/agenda?dia=${d}`} className="btn small ghost">{t('Manifiesto')}</Link>}
                   <Link to={'/centro/salida/' + tr.id} className="btn small ghost">{t('Editar')}</Link>
-                  <button className="btn small ghost" onClick={() => setDup(dup === tr.id ? null : tr.id)}>{t('Duplicar')}</button>
-                  <Link to={`/centro/agenda?dia=${d}`} className="btn small ghost">{t('Manifiesto')}</Link>
-                  {tr.status === 'draft' && verified && <button className="btn small" onClick={() => run(supabase.from('trips').update({ status: 'published' }).eq('id', tr.id), t('Publicada'))}>{t('Publicar')}</button>}
-                  {tr.status === 'published' && nBookings === 0 && new Date(tr.departs_at) > new Date() && (
-                    <button className="btn small ghost" onClick={() => run(supabase.from('trips').update({ status: 'draft' }).eq('id', tr.id), t('Pasada a borrador'))}>{t('Despublicar')}</button>
-                  )}
-                  {tr.status === 'published' && new Date(tr.departs_at) < new Date() && (
-                    <button className="btn small" onClick={() => run(supabase.from('trips').update({ status: 'completed' }).eq('id', tr.id), t('Marcada como completada'))}>{t('Marcar completada')}</button>
-                  )}
-                  {nBookings === 0 && (
-                    <button className="btn small danger" onClick={() => window.confirm(t('¿Eliminar la salida del {date}? No se puede deshacer.', { date: dayLabel(d) + ' ' + time(tr.departs_at) })) && run(supabase.from('trips').delete().eq('id', tr.id), t('Salida eliminada'))}>{t('Eliminar')}</button>
-                  )}
+                  <MoreMenu>
+                    <button type="button" className="btn small ghost" onClick={() => setDup(dup === tr.id ? null : tr.id)}>{t('Duplicar')}</button>
+                    {(tr.status === 'draft' && verified) || (tr.status === 'published' && new Date(tr.departs_at) < new Date()) ? <Link to={`/centro/agenda?dia=${d}`} className="btn small ghost">{t('Manifiesto')}</Link> : null}
+                    {tr.status === 'published' && nBookings === 0 && new Date(tr.departs_at) > new Date() && (
+                      <button type="button" className="btn small ghost" onClick={() => run(supabase.from('trips').update({ status: 'draft' }).eq('id', tr.id), t('Pasada a borrador'))}>{t('Despublicar')}</button>
+                    )}
+                    {nBookings === 0 && (
+                      <button type="button" className="btn small ghost danger-text" onClick={() => window.confirm(t('¿Eliminar la salida del {date}? No se puede deshacer.', { date: dayLabel(d) + ' ' + time(tr.departs_at) })) && run(supabase.from('trips').delete().eq('id', tr.id), t('Salida eliminada'))}>{t('Eliminar')}</button>
+                    )}
+                  </MoreMenu>
                 </div>
                 {dup === tr.id && <DuplicateForm from={d} onSubmit={(dates) => duplicate(tr, dates)} />}
               </div>

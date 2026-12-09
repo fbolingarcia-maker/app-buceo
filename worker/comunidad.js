@@ -6,6 +6,7 @@
 //                rangos y retos de la bitácora y ranking por destino.
 // Las RPC se suman a las de rpc.js (handleRpc).
 import { HOLDS, NO_CERT_ACTIVITIES } from './schema.js'
+import { groupsFor } from './groups.js'
 import { fail, nowIso, uuid, all, first, run, changes } from './lib/util.js'
 import { sha256, randomToken, hmacHex } from './lib/crypto.js'
 import { qrSvgDataUrl } from './lib/qr.js'
@@ -183,8 +184,11 @@ export const COMUNIDAD = {
       WHERE t.center_id IN (${centers.map(() => '?').join(',')}) AND t.departs_at >= ? AND t.departs_at < ? AND t.status IN ('published', 'completed')
       ORDER BY mine DESC, t.departs_at`, ctx.uid, ...centers, from, to)
     const rows = await manifestRows(ctx.db, trips.map((t) => t.id))
+    // Grupos por guía (worker/groups.js): my_group = este buceador va con el guía que mira
+    const groups = await groupsFor(ctx.db, trips.map((t) => t.id))
     return trips.map((t) => ({ ...t, mine: !!t.mine, sites: JSON.parse(t.sites || '[]'), guides: JSON.parse(t.guides || '[]'),
-      bookings: rows.filter((b) => b.trip_id === t.id).map((b) => ({ ...b, nitrox: !!b.nitrox, pay_on_site: !!b.pay_on_site, full_name: b.full_name || b.guest_name || null })) }))
+      bookings: rows.filter((b) => b.trip_id === t.id).map((b) => ({ ...b, nitrox: !!b.nitrox, pay_on_site: !!b.pay_on_site, full_name: b.full_name || b.guest_name || null,
+        my_group: groups[b.id] === ctx.uid, grouped: !!groups[b.id] })) }))
   },
 
   // ── Check-in con QR ──
@@ -426,7 +430,7 @@ export async function handleWidget(req, env, url, id) {
   const L = W[lang]
   const color = /^[0-9a-f]{6}$/i.test(url.searchParams.get('color') || '') ? '#' + url.searchParams.get('color') : '#0b5e8a'
   const c = await first(env.DB, "SELECT id, name, destination FROM centers WHERE id = ? AND verification_status = 'verified'", id).catch(() => null)
-  const trips = c ? await all(env.DB, `SELECT id, departs_at, num_dives, price_php, available_seats, sites, activity, kind, course_name, last_minute_pct, early_pct FROM published_trips
+  const trips = c ? await all(env.DB, `SELECT id, departs_at, num_dives, price_php, fees_php, available_seats, sites, activity, kind, course_name, last_minute_pct, early_pct FROM published_trips
     WHERE center_id = ? AND departs_at > ? AND departs_at < ? ORDER BY departs_at LIMIT 40`, id, new Date(Date.now() + 36e5).toISOString(), new Date(Date.now() + 14 * 864e5).toISOString()) : []
   const day = (iso) => new Date(iso).toLocaleDateString(L.locale, { timeZone: 'Asia/Manila', weekday: 'long', day: 'numeric', month: 'long' })
   const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' })
@@ -435,11 +439,13 @@ export async function handleWidget(req, env, url, id) {
   const row = (t) => {
     const sites = JSON.parse(t.sites || '[]').join(' · ')
     const pct = Math.max(t.last_minute_pct || 0, t.early_pct || 0)
-    const price = Math.floor((t.price_php * (100 - pct)) / 100)
+    // Precio por persona con las tasas de santuarios incluidas (el mismo que enseña la app)
+    const fees = t.fees_php || 0
+    const price = Math.floor((t.price_php * (100 - pct)) / 100) + fees
     const what = t.kind === 'course' ? (t.course_name || L.act.course) : (t.activity && t.activity !== 'scuba' ? L.act[t.activity] : L.dives(t.num_dives))
     const href = `${url.origin}/r/${c.id}?t=${t.id}`
     return `<li><div class="t">${time(t.departs_at)}</div><div class="m"><b>${esc(what)}</b>${sites ? `<span>${esc(sites)}</span>` : ''}<span>${t.available_seats > 0 ? L.seats(t.available_seats) : L.full}</span></div>
-<div class="p">₱${price.toLocaleString('en-US')}${pct ? ` <s>₱${t.price_php.toLocaleString('en-US')}</s>` : ''}${t.available_seats > 0 ? `<a class="b" href="${esc(href)}" target="_blank" rel="noopener">${L.book}</a>` : ''}</div></li>`
+<div class="p">₱${price.toLocaleString('en-US')}${pct ? ` <s>₱${(t.price_php + fees).toLocaleString('en-US')}</s>` : ''}${t.available_seats > 0 ? `<a class="b" href="${esc(href)}" target="_blank" rel="noopener">${L.book}</a>` : ''}</div></li>`
   }
   const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c?.name || 'DivingSlot')}</title>
 <style>:root{--c:${color}}*{box-sizing:border-box}body{margin:0;font:15px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;color:#10222e;background:#fff}

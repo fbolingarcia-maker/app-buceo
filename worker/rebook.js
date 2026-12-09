@@ -18,6 +18,7 @@ export const CHOICE_DAYS = 7
 export const CANCEL_REASONS = ['weather', 'other']
 const REBOOK_DAYS = 90 // se puede elegir una salida de los próximos 90 días
 const MIN_LEAD_MIN = 60
+const FREE_CHANGE_H = 24 // = RULES.full_refund_hours de rpc.js: cambiar la reserva es gratis mientras cancelarla lo es
 
 const mfa = (ctx) => { if (ctx.uid && !ctx.mfaOk) fail('MFA_REQUIRED', 'introduce el código de verificación en dos pasos', 403) }
 const booking = async (db, id) => outRow('bookings', await first(db, 'SELECT * FROM bookings WHERE id = ?', id))
@@ -179,6 +180,110 @@ export const REBOOK = {
     notifyLater(ctx, ctx.waitUntil, { kind: 'reembolso', title: 'Reembolso pendiente: ' + peso(b.paid_php),
       lines: [`${c?.name || 'Centro'} canceló la salida y el buceador eligió el reembolso.`, `Reserva ${b.id.slice(0, 8)}.`, 'Devuelve lo pagado desde PayMongo.'] })
     return booking(ctx.db, b.id)
+  },
+}
+
+// ── Cambiar la reserva uno mismo (análisis de usabilidad del 9 dic, mejora 16) ──
+// Mientras la cancelación es gratis (24 h o más antes), el buceador puede pasar su reserva confirmada a otra salida del
+// mismo centro, con las mismas plazas u otras. Funciona como el cambio de fecha tras una cancelación del centro: lo pagado
+// pasa a la reserva nueva (sin cobro nuevo); si cuesta más queda el resto por pagar y si cuesta menos se devuelve la diferencia.
+// La reserva vieja queda «cancelada por ti» con rebooked_to y sin comisión (como una cancelación gratis).
+
+async function ownChangeable(ctx, id) {
+  mfa(ctx)
+  const b = await booking(ctx.db, id)
+  if (!b || !ctx.diverId || b.diver_id !== ctx.diverId) fail('NOT_FOUND', 'reserva no encontrada')
+  if (b.status !== 'confirmed' || b.source !== 'app') fail('BAD_STATE', 'solo se pueden cambiar las reservas confirmadas en la app')
+  const t = await first(ctx.db, 'SELECT center_id, departs_at FROM trips WHERE id = ?', b.trip_id)
+  if (Date.parse(t.departs_at) - Date.now() < FREE_CHANGE_H * 36e5) fail('TOO_LATE', 'faltan menos de 24 h: ya no se puede cambiar la reserva')
+  return { b, t }
+}
+
+export const CHANGE = {
+  // Salidas del mismo centro a las que se puede pasar la reserva (con p_seats plazas), con el importe y la diferencia
+  async change_options(ctx, { p_booking, p_seats = null }) {
+    const { b, t: old } = await ownChangeable(ctx, p_booking)
+    const seats = p_seats == null ? b.seats : Math.round(+p_seats)
+    if (!(seats >= 1 && seats <= 6)) fail('BAD_SEATS', 'de 1 a 6 plazas')
+    const now = Date.now()
+    const rows = await all(ctx.db, `SELECT t.id, t.departs_at, t.price_php, t.gear_rental_php, t.num_dives, t.kind, t.course_name, t.activity,
+        ${APP_AVAILABLE('t')} AS free, ${FEES('t')} AS fees_seat,
+        max(CASE WHEN ${LAST_MINUTE('t')} THEN t.last_minute_pct ELSE 0 END, CASE WHEN ${EARLY('t')} THEN t.early_pct ELSE 0 END) AS pct
+      FROM trips t JOIN centers c ON c.id = t.center_id
+      WHERE t.center_id = ?1 AND t.status = 'published' AND c.verification_status = 'verified' AND t.id <> ?2
+        AND t.departs_at > ?3 AND t.departs_at < ?4 AND ${APP_AVAILABLE('t')} >= ?5
+        AND NOT EXISTS (SELECT 1 FROM bookings x WHERE x.trip_id = t.id AND x.diver_id = ?6 AND x.status IN ('pending_payment', 'confirmed'))
+      ORDER BY t.departs_at LIMIT 40`,
+    old.center_id, b.trip_id, new Date(now + MIN_LEAD_MIN * 60000).toISOString(), new Date(now + REBOOK_DAYS * 864e5).toISOString(), seats, ctx.diverId)
+    const extras = await all(ctx.db, `SELECT e.price_php, e.per_seat FROM booking_extras be JOIN center_extras e ON e.id = be.extra_id
+      WHERE be.booking_id = ? AND e.active = 1 AND e.kind <> 'insurance'`, b.id).catch(() => [])
+    const depPct = +((await first(ctx.db, "SELECT value FROM app_config WHERE key = 'deposit_pct'"))?.value || 50)
+    const trips = rows.map((t) => {
+      const unit = Math.floor((t.price_php * (100 - t.pct)) / 100)
+      const amount = seats * unit + (b.with_gear ? seats * t.gear_rental_php : 0) + seats * t.fees_seat + extras.reduce((s, e) => s + e.price_php * (e.per_seat ? seats : 1), 0)
+      // covered: lo pagado cubre la señal de la salida nueva (si no, habría que pagar más ya: mejor cancelar y reservar de nuevo)
+      return { id: t.id, departs_at: t.departs_at, num_dives: t.num_dives, kind: t.kind, course_name: t.course_name, activity: t.activity,
+        free: t.free, amount_php: amount, difference_php: amount - b.paid_php, covered: b.paid_php >= Math.ceil((amount * depPct) / 100) }
+    })
+    return { credit_php: b.paid_php, seats, with_gear: !!b.with_gear, change_until: new Date(Date.parse(old.departs_at) - FREE_CHANGE_H * 36e5).toISOString(), trips }
+  },
+
+  async change_booking(ctx, { p_booking, p_trip, p_seats = null }) {
+    const { b, t: old } = await ownChangeable(ctx, p_booking)
+    const seats = p_seats == null ? b.seats : Math.round(+p_seats)
+    if (!(seats >= 1 && seats <= 6)) fail('BAD_SEATS', 'de 1 a 6 plazas')
+    const nt = await first(ctx.db, 'SELECT center_id FROM trips WHERE id = ?', p_trip)
+    if (!nt || nt.center_id !== old.center_id) fail('OTHER_CENTER', 'elige una salida del mismo centro')
+    if (p_trip === b.trip_id) fail('SAME_TRIP', 'elige otra salida')
+    // Se reserva el cambio para que dos pulsaciones no creen dos reservas
+    const claim = await run(ctx.db, "UPDATE bookings SET refund_choice = 'rebooking' WHERE id = ? AND status = 'confirmed' AND refund_choice IS NULL", b.id)
+    if (!changes(claim)) fail('BAD_STATE', 'la reserva ha cambiado, vuelve a intentarlo')
+    const { RPC } = await import('./rpc.js')
+    const extraIds = (await all(ctx.db, 'SELECT extra_id FROM booking_extras WHERE booking_id = ?', b.id).catch(() => [])).map((r) => r.extra_id)
+    let nb, dropped = false
+    try {
+      try { nb = await RPC.book_trip(ctx, { p_trip, p_seats: seats, p_with_gear: !!b.with_gear, p_medical_signed: true, p_extras: extraIds }) } catch (e) {
+        if (e.code !== 'BAD_EXTRA') throw e
+        dropped = true
+        nb = await RPC.book_trip(ctx, { p_trip, p_seats: seats, p_with_gear: !!b.with_gear, p_medical_signed: true, p_extras: [] })
+      }
+    } catch (e) {
+      await run(ctx.db, "UPDATE bookings SET refund_choice = NULL WHERE id = ? AND refund_choice = 'rebooking'", b.id)
+      throw e
+    }
+    const moved = Math.min(b.paid_php, nb.amount_php)
+    const back = b.paid_php - moved
+    // Lo pagado tiene que cubrir la señal de la nueva: si no, la reserva nueva podría caducar y quedarse sin ninguna
+    if (moved < nb.deposit_php) {
+      await ctx.db.batch([
+        ctx.db.prepare("DELETE FROM bookings WHERE id = ? AND paid_php = 0 AND status = 'pending_payment'").bind(nb.id),
+        ctx.db.prepare("UPDATE bookings SET refund_choice = NULL WHERE id = ? AND refund_choice = 'rebooking'").bind(b.id),
+      ])
+      fail('NEEDS_PAYMENT', 'lo que pagaste no cubre la señal de esa salida: elige otra, o cancela y reserva de nuevo')
+    }
+    const now = nowIso()
+    await ctx.db.batch([
+      ctx.db.prepare(`UPDATE bookings SET paid_php = ?1, rebooked_from = ?2, status = 'confirmed', paid_at = ?3,
+          balance_paid_at = CASE WHEN ?1 >= amount_php THEN ?3 ELSE balance_paid_at END,
+          pay_on_site = ?6,
+          commission_paid_php = min(commission_php + commission_vat_php, ?1)
+        WHERE id = ?5 AND status = 'pending_payment'`).bind(moved, b.id, now, new Date(Date.now() + 30 * 60000).toISOString(), nb.id, b.pay_on_site ? 1 : 0),
+      ctx.db.prepare(`UPDATE bookings SET status = 'cancelled_by_diver', cancelled_at = ?1, refund_choice = 'rebooked', rebooked_to = ?2, moved_php = ?3, refund_php = ?4,
+          commission_php = 0, commission_vat_php = 0, commission_paid_php = 0
+        WHERE id = ?5 AND refund_choice = 'rebooking'`).bind(now, nb.id, moved, back, b.id),
+    ])
+    // La plaza que deja pasa al primero de la lista de espera de la salida vieja
+    const { processWaitlist } = await import('./plus.js')
+    const q = processWaitlist(ctx.env, ctx.db, b.trip_id, RPC, ctx.waitUntil).catch((e) => console.error('lista de espera', e.message))
+    const tr = await first(ctx.db, 'SELECT t.departs_at, c.name FROM trips t JOIN centers c ON c.id = t.center_id WHERE t.id = ?', p_trip)
+    const p = Promise.all([q,
+      notifyCentreStaff(ctx.env, old.center_id, { title: 'Cambio de fecha · Booking moved', body: `${manila(old.departs_at)} → ${manila(tr.departs_at)} · ${seats} ${seats === 1 ? 'plaza' : 'plazas'}`, url: '/centro/agenda', tag: 'change-' + nb.id }),
+      back > 0 ? notifyAdmin(ctx.env, { kind: 'reembolso', title: 'Reembolso pendiente: ' + peso(back),
+        lines: [`${tr.name}: el buceador cambió su reserva a otra salida más barata.`, `Reserva ${b.id.slice(0, 8)} → ${nb.id.slice(0, 8)}.`, 'Devuelve la diferencia desde PayMongo.'] }) : null,
+    ]).catch((e) => console.error('aviso cambio de reserva', e.message))
+    if (ctx.waitUntil) ctx.waitUntil(p); else await p
+    const fresh = await booking(ctx.db, nb.id)
+    return { booking: fresh, moved_php: moved, refund_php: back, due_php: Math.max(0, fresh.amount_php - fresh.paid_php), extras_dropped: dropped }
   },
 }
 
