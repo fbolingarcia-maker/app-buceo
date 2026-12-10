@@ -317,12 +317,15 @@ export const PLUS = {
 
 // Descuento de bono para una salida: mejor bono activo cuyo mínimo se alcanza con las reservas del buceador en el centro
 // dentro de la ventana del bono (contando la nueva)
+// No cuenta la reserva que se está cambiando a otro día (refund_choice = 'rebooking'): si contara, el cambio daría el
+// descuento del bono a la salida nueva aunque al final el buceador tenga las mismas salidas que antes.
 export async function packDiscount(db, centerId, diverId, tripId, departsAt) {
   const packs = await all(db, 'SELECT trips, discount_pct, valid_days FROM center_packs WHERE center_id = ? AND active = 1', centerId)
   let best = 0
   for (const p of packs) {
     const n = (await first(db, `SELECT count(*) AS n FROM bookings b JOIN trips x ON x.id = b.trip_id
-      WHERE b.diver_id = ? AND x.center_id = ? AND x.id <> ? AND (b.status = 'confirmed' OR ${HOLDS('b')}) AND abs(julianday(x.departs_at) - julianday(?)) <= ?`,
+      WHERE b.diver_id = ? AND x.center_id = ? AND x.id <> ? AND (b.status = 'confirmed' OR ${HOLDS('b')}) AND coalesce(b.refund_choice, '') <> 'rebooking'
+        AND abs(julianday(x.departs_at) - julianday(?)) <= ?`,
     diverId, centerId, tripId, departsAt, p.valid_days))?.n || 0
     if (n + 1 >= p.trips) best = Math.max(best, p.discount_pct)
   }

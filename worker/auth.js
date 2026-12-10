@@ -283,7 +283,11 @@ export async function handleAuth(req, env, ctx, path) {
     if (!tok || tok.used_at || tok.expires_at < nowIso()) return back('#/', 'Email link is invalid or has expired')
     const r = await run(env.DB, 'UPDATE auth_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL', nowIso(), id)
     if (!changes(r)) return back('#/', 'Email link is invalid or has expired')
-    if (kind === 'confirm') await run(env.DB, 'UPDATE users SET email_confirmed_at = coalesce(email_confirmed_at, ?), last_sign_in_at = ? WHERE id = ?', nowIso(), nowIso(), tok.user_id)
+    if (kind === 'confirm') {
+      await run(env.DB, 'UPDATE users SET email_confirmed_at = coalesce(email_confirmed_at, ?), last_sign_in_at = ? WHERE id = ?', nowIso(), nowIso(), tok.user_id)
+      // Confirmado con el enlace: el código de 6 cifras del mismo email deja de valer (si no, abriría sesión hasta 60 min después)
+      await ensureConfirmCodes(env); await run(env.DB, 'DELETE FROM confirm_codes WHERE user_id = ?', tok.user_id)
+    }
     else await run(env.DB, 'UPDATE users SET email_confirmed_at = coalesce(email_confirmed_at, ?) WHERE id = ?', nowIso(), tok.user_id)
     const cookie = await newSession(env, req, tok.user_id, { recovery: kind === 'recovery' })
     const to = kind === 'recovery' ? new URL(req.url).origin + '/app/#/perfil' : (tok.redirect || new URL(req.url).origin + '/app/#/')
